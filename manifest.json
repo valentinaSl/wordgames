@@ -1,0 +1,18 @@
+{
+  "name": "WordGames — 18 мини-игр для английских слов",
+  "short_name": "WordGames",
+  "description": "Интервальное повторение английских слов с 18 мини-играми, озвучкой и картинками",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FDF7F1",
+  "theme_color": "#C0350F",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

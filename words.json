@@ -1,0 +1,176 @@
+{
+  "appVersion": 1,
+  "languagePair": {
+    "from": "en",
+    "to": "ru",
+    "speechLang": "en-US"
+  },
+  "weeks": [
+    {
+      "week": 1,
+      "title": "Неделя 1 — Тестовый набор",
+      "addedAt": "2026-12-15",
+      "words": [
+        {
+          "id": "w1_01",
+          "en": "curious",
+          "ru": "любопытный",
+          "example": "She is always curious about new places.",
+          "phonetic": "/ˈkjɔː-/",
+          "audio": "./curious.mp3"
+        },
+        {
+          "id": "w1_02",
+          "en": "serene",
+          "ru": "безмятежный",
+          "example": "The lake looked calm and serene at dawn.",
+          "phonetic": "/səˈɹiːn/",
+          "audio": "./serene.mp3"
+        },
+        {
+          "id": "w1_03",
+          "en": "glimpse",
+          "ru": "беглый взгляд",
+          "example": "I caught a quick glimpse of the sunset.",
+          "phonetic": "/ɡlɪmps/",
+          "audio": "./glimpse.mp3"
+        },
+        {
+          "id": "w1_04",
+          "en": "wander",
+          "ru": "бродить",
+          "example": "We love to wander through old streets.",
+          "phonetic": "/ˈwɒndə/",
+          "audio": "./wander.mp3"
+        },
+        {
+          "id": "w1_05",
+          "en": "whisper",
+          "ru": "шептать",
+          "example": "He began to whisper a funny secret.",
+          "phonetic": "/ˈ(h)wɪspə/",
+          "audio": "./whisper.mp3"
+        },
+        {
+          "id": "w1_06",
+          "en": "vivid",
+          "ru": "яркий",
+          "example": "She still has vivid memories of summer.",
+          "phonetic": "/ˈvɪvɪd/",
+          "audio": "./vivid.mp3"
+        },
+        {
+          "id": "w1_07",
+          "en": "cozy",
+          "ru": "уютный",
+          "example": "This cafe is warm and cozy in winter.",
+          "audio": "./cozy.mp3"
+        },
+        {
+          "id": "w1_08",
+          "en": "sparkle",
+          "ru": "искриться",
+          "example": "Snowflakes sparkle under the streetlights.",
+          "phonetic": "/ˈspɑːkəl/",
+          "audio": "./sparkle.mp3"
+        },
+        {
+          "id": "w1_09",
+          "en": "achieve",
+          "ru": "достигать",
+          "example": "You can achieve anything with practice.",
+          "phonetic": "/əˈtʃiːv/",
+          "audio": "./achieve.mp3"
+        },
+        {
+          "id": "w1_10",
+          "en": "cherish",
+          "ru": "дорожить",
+          "example": "I cherish quiet mornings with coffee.",
+          "phonetic": "/ˈtʃɛɹɪʃ/",
+          "audio": "./cherish.mp3"
+        },
+        {
+          "id": "w1_11",
+          "en": "breeze",
+          "ru": "лёгкий ветерок",
+          "example": "A cool sea breeze blew through the window.",
+          "phonetic": "/bɹiːz/",
+          "audio": "./breeze.mp3"
+        },
+        {
+          "id": "w1_12",
+          "en": "dazzle",
+          "ru": "ослеплять",
+          "example": "The city lights dazzle every visitor.",
+          "phonetic": "/ˈdæzəl/",
+          "audio": "./dazzle.mp3"
+        },
+        {
+          "id": "w1_13",
+          "en": "meadow",
+          "ru": "луг",
+          "example": "Wildflowers covered the green meadow.",
+          "phonetic": "/ˈmɛdəʊ/",
+          "audio": "./meadow.mp3"
+        },
+        {
+          "id": "w1_14",
+          "en": "velvet",
+          "ru": "бархат",
+          "example": "The night sky felt like dark blue velvet.",
+          "phonetic": "/ˈvɛlvɪt/",
+          "audio": "./velvet.mp3"
+        },
+        {
+          "id": "w1_15",
+          "en": "lantern",
+          "ru": "фонарь",
+          "example": "A paper lantern glowed above the garden.",
+          "phonetic": "/ˈlæn.tən/",
+          "audio": "./lantern.mp3"
+        },
+        {
+          "id": "w1_16",
+          "en": "pursue",
+          "ru": "стремиться к",
+          "example": "She decided to pursue her dream career.",
+          "phonetic": "/pəˈʃu/",
+          "audio": "./pursue.mp3"
+        },
+        {
+          "id": "w1_17",
+          "en": "bloom",
+          "ru": "цвести",
+          "example": "Cherry trees bloom every spring.",
+          "phonetic": "/bluːm/",
+          "audio": "./bloom.mp3"
+        },
+        {
+          "id": "w1_18",
+          "en": "mystery",
+          "ru": "тайна",
+          "example": "The old book hid a charming mystery.",
+          "phonetic": "/ˈmɪstəɹi/",
+          "audio": "./mystery.mp3"
+        },
+        {
+          "id": "w1_19",
+          "en": "harmony",
+          "ru": "гармония",
+          "example": "Music brings harmony to a busy day.",
+          "phonetic": "/ˈhɑːməni/",
+          "audio": "./harmony.mp3"
+        },
+        {
+          "id": "w1_20",
+          "en": "feather",
+          "ru": "перо",
+          "example": "The scarf was as light as a feather.",
+          "phonetic": "/ˈfɛð.ə(ɹ)/",
+          "audio": "./feather.mp3"
+        }
+      ]
+    }
+  ]
+}
