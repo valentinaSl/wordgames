@@ -95,9 +95,35 @@ function speakTTS(text, rate = 0.95) {
   });
 }
 
-// Plays verified local MP3 audio (force=true ignores mute when user explicitly clicks Listen in Audio Blitz)
-export function speakWord(wordOrText, rate = 0.95, force = false) {
-  if ((muted && !force) || !wordOrText) return Promise.resolve(false);
+function playAudioUrl(url, rate) {
+  return new Promise((resolve) => {
+    try {
+      const a = new Audio(url);
+      a.preload = 'auto';
+      a.volume = 1.0;
+      a.playbackRate = rate;
+      currentVoiceAudio = a;
+      let settled = false;
+      const done = (ok) => { if (!settled) { settled = true; resolve(ok); } };
+      a.onended = () => done(true);
+      a.onerror = () => done(false);
+      const p = a.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          // Started playing successfully; wait for onended or error only if needed
+        }).catch(() => done(false));
+      }
+      // Resolve true shortly once playback starts smoothly (don't block UI)
+      a.onplaying = () => done(true);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+// Plays verified local MP3 audio, online dictionary MP3 for custom words, or Web Speech TTS fallback
+export async function speakWord(wordOrText, rate = 0.95, force = false) {
+  if ((muted && !force) || !wordOrText) return false;
   const text = typeof wordOrText === 'string' ? wordOrText : wordOrText.en;
   const audioUrl = typeof wordOrText === 'object' ? wordOrText.audio : null;
 
@@ -107,28 +133,17 @@ export function speakWord(wordOrText, rate = 0.95, force = false) {
   }
 
   if (audioUrl) {
-    return new Promise((resolve) => {
-      try {
-        const a = new Audio(audioUrl);
-        a.preload = 'auto';
-        a.volume = 1.0;
-        a.playbackRate = rate;
-        currentVoiceAudio = a;
-        a.onended = () => resolve(true);
-        a.onerror = () => speakTTS(text, rate).then(resolve);
-        const p = a.play();
-        if (p && typeof p.then === 'function') {
-          p.then(() => resolve(true)).catch(() => {
-            // Autoplay blocked on first load — don't spam error, user can click Play button
-            resolve(false);
-          });
-        } else {
-          resolve(true);
-        }
-      } catch (_) {
-        speakTTS(text, rate).then(resolve);
-      }
-    });
+    const ok = await playAudioUrl(audioUrl, rate);
+    if (ok) return true;
   }
+
+  // Fallback 1: online neural pronunciation MP3 (great for user-added custom words)
+  if (text && /^[a-zA-Z\s'-]+$/.test(text.trim())) {
+    const onlineUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(text.trim())}&type=2`;
+    const ok = await playAudioUrl(onlineUrl, rate);
+    if (ok) return true;
+  }
+
+  // Fallback 2: browser speech synthesis
   return speakTTS(text, rate);
 }

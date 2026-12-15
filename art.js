@@ -182,19 +182,55 @@ function hashCode(str) {
 }
 
 const FALLBACK_PALETTES = [
-  ['#FCE4EC', '#EDE7F6'],
-  ['#E3F2FD', '#E8F5E9'],
-  ['#FFF3E0', '#FCE4EC'],
-  ['#F3E5F5', '#E0F7FA']
+  ['#FCE4EC', '#EDE7F6', '#D46A8E'],
+  ['#FFF0E5', '#FBE2EC', '#C0350F'],
+  ['#E3F2FD', '#E8F5E9', '#4A89B8'],
+  ['#FFF3E0', '#F3E5F5', '#D97B48'],
+  ['#F3E5F5', '#E0F7FA', '#8B6CE8'],
+  ['#E8FAF3', '#FFF6DB', '#3B9C73']
 ];
 
-export function renderWordCardVisual(word, compact = false) {
-  if (word.image) {
-    return `<img src="${word.image}" alt="${word.en}" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit;" />`;
-  }
+const FALLBACK_MOTIFS = [
+  (c) => `<circle cx="24" cy="24" r="18" fill="#FFF" opacity="0.45"/><circle cx="138" cy="100" r="24" fill="#FFF" opacity="0.35"/><text x="26" y="34" font-size="15" fill="${c}">✦</text><text x="128" y="96" font-size="14" fill="${c}">✿</text>`,
+  (c) => `<path d="M0 94 Q55 72 110 92 T160 86 L160 120 L0 120 Z" fill="#FFF" opacity="0.42"/><text x="124" y="34" font-size="15" fill="${c}">✦</text><circle cx="30" cy="28" r="10" fill="#FFF" opacity="0.5"/>`,
+  (c) => `<path d="M0 30 Q45 12 95 28 T160 22 L160 0 L0 0 Z" fill="#FFF" opacity="0.45"/><circle cx="132" cy="96" r="16" fill="#FFF" opacity="0.45"/><text x="24" y="98" font-size="16" fill="${c}">✧</text>`,
+  (c) => `<rect x="10" y="10" width="140" height="100" rx="16" fill="none" stroke="#FFF" stroke-width="2.5" stroke-dasharray="5 5" opacity="0.75"/><text x="24" y="32" font-size="14" fill="${c}">✦</text><text x="128" y="98" font-size="14" fill="${c}">✦</text>`
+];
+
+function renderCustomSvg(word, uid) {
   const key = (word.en || '').toLowerCase().trim();
+  const h = hashCode(key);
+  const pal = FALLBACK_PALETTES[h % FALLBACK_PALETTES.length];
+  const motif = FALLBACK_MOTIFS[h % FALLBACK_MOTIFS.length](pal[2]);
+  const symbol = word.emoji || (word.en || '?')[0].toUpperCase();
+  const isEmoji = Boolean(word.emoji);
+  return `
+    <svg viewBox="0 0 160 120" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="${uid}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${pal[0]}"/>
+          <stop offset="100%" stop-color="${pal[1]}"/>
+        </linearGradient>
+      </defs>
+      <rect width="160" height="120" fill="url(#${uid})"/>
+      ${motif}
+      <circle cx="80" cy="60" r="33" fill="#FFFFFF" opacity="0.88"/>
+      <text x="80" y="${isEmoji ? 72 : 73}" text-anchor="middle" font-size="${isEmoji ? 34 : 36}" font-weight="900" fill="${pal[2]}">${symbol}</text>
+    </svg>`;
+}
+
+export function renderWordCardVisual(word, compact = false) {
+  const key = (word.en || '').toLowerCase().trim();
+  const uid = 'g_' + key.replace(/[^a-z0-9]/g, '') + '_' + (compact ? 'c' : 'f') + '_' + (hashCode(key) % 97);
+  if (word.image) {
+    const safeAlt = (word.en || '').replace(/"/g, '&quot;');
+    const safeSrc = (word.image || '').replace(/"/g, '&quot;');
+    return `<div style="position:relative;width:100%;height:100%;border-radius:inherit;overflow:hidden;">
+      ${renderCustomSvg(word, uid)}
+      <img src="${safeSrc}" alt="${safeAlt}" loading="lazy" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;" />
+    </div>`;
+  }
   const scene = SCENES[key];
-  const uid = 'g_' + key.replace(/[^a-z0-9]/g, '') + '_' + (compact ? 'c' : 'f');
   if (scene) {
     return `
       <svg viewBox="0 0 160 120" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
@@ -208,22 +244,7 @@ export function renderWordCardVisual(word, compact = false) {
         ${scene.svg}
       </svg>`;
   }
-  const pal = FALLBACK_PALETTES[hashCode(key) % FALLBACK_PALETTES.length];
-  const initial = (word.en || '?')[0].toUpperCase();
-  return `
-    <svg viewBox="0 0 160 120" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="${uid}" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="${pal[0]}"/>
-          <stop offset="100%" stop-color="${pal[1]}"/>
-        </linearGradient>
-      </defs>
-      <rect width="160" height="120" fill="url(#${uid})"/>
-      <circle cx="80" cy="60" r="34" fill="#FFFFFF" opacity="0.85"/>
-      <text x="80" y="73" text-anchor="middle" font-size="38" font-weight="900" fill="#8B6CE8">${initial}</text>
-      <text x="26" y="34" font-size="16" fill="#E85D88">✦</text>
-      <text x="128" y="96" font-size="16" fill="#F5A623">✦</text>
-    </svg>`;
+  return renderCustomSvg(word, uid);
 }
 
 // Converts a word's SVG scene into an Image dataURL for HTML5 Canvas (used by Jigsaw Picture Puzzle!)
@@ -231,9 +252,10 @@ export function wordArtworkToDataURL(word, overlayText = '') {
   const key = (word.en || '').toLowerCase().trim();
   const scene = SCENES[key];
   const pal = scene ? scene.bg : FALLBACK_PALETTES[hashCode(key) % FALLBACK_PALETTES.length];
+  const sym = word.emoji || (word.en || 'A')[0].toUpperCase();
   const inner = scene
     ? scene.svg
-    : `<circle cx="80" cy="54" r="28" fill="#FFF" opacity="0.8"/><text x="80" y="65" text-anchor="middle" font-size="32" font-weight="900" fill="#8B6CE8">${(word.en || 'A')[0].toUpperCase()}</text>`;
+    : `<circle cx="80" cy="54" r="28" fill="#FFF" opacity="0.85"/><text x="80" y="65" text-anchor="middle" font-size="30" font-weight="900" fill="${pal[2] || '#8B6CE8'}">${sym}</text>`;
 
   const safeText = (overlayText || word.en || '').replace(/[<>&"]/g, '');
   const fontSize = safeText.length > 22 ? 11 : safeText.length > 14 ? 14 : 20;
