@@ -311,35 +311,139 @@ function pickAutoEmoji(en, ru, pos = '') {
   return '✨';
 }
 
-async function lookupEnglishWord(raw) {
-  const en = raw.trim().replace(/\s+/g, ' ');
-  const low = en.toLowerCase();
+function shuffleList(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
 
-  const [trRes, dictRes, wikiRes] = await Promise.allSettled([
-    fetchWithTimeout(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ru&dt=t&dt=bd&q=${encodeURIComponent(en)}`).then((r) => r.json()),
+function preloadNextImage(draft) {
+  if (!draft || !Array.isArray(draft.images) || draft.images.length < 2) return;
+  const nextUrl = draft.images[(draft.imgIdx + 1) % draft.images.length];
+  if (nextUrl) {
+    const im = new Image();
+    im.src = nextUrl;
+  }
+}
+
+async function fetchImagePool(query, page = 1) {
+  const q = (query || '').trim();
+  if (!q) return { urls: [], pageCount: 1 };
+
+  const jobs = [
+    fetchWithTimeout(
+      `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=20&page=${page}&mature=false&category=photograph,illustration`,
+      6500
+    ).then((r) => (r.ok ? r.json() : null))
+  ];
+
+  if (page === 1) {
+    jobs.push(
+      fetchWithTimeout(
+        `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=12&prop=imageinfo&iiprop=url|mime&iiurlwidth=480&format=json&origin=*`,
+        6000
+      ).then((r) => (r.ok ? r.json() : null)),
+      q.length >= 3
+        ? fetchWithTimeout(
+            `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(q.replace(/ /g, '_'))}`,
+            5000
+          ).then((r) => (r.ok ? r.json() : null))
+        : Promise.resolve(null)
+    );
+  }
+
+  const settled = await Promise.allSettled(jobs);
+  const pool = [];
+  let pageCount = 1;
+
+  // 1. Openverse photos & illustrations (240+ diverse results per word!)
+  const ov = settled[0]?.status === 'fulfilled' ? settled[0].value : null;
+  if (ov && Array.isArray(ov.results)) {
+    pageCount = Math.min(10, Math.max(1, ov.page_count || 1));
+    for (const item of ov.results) {
+      const u = item?.thumbnail || item?.url;
+      if (u && !/\.svg(\?|$)/i.test(u)) pool.push(u);
+    }
+  }
+
+  // 2. Wikimedia Commons bitmap photos (page 1 supplement)
+  const cm = settled[1]?.status === 'fulfilled' ? settled[1].value : null;
+  if (cm?.query?.pages) {
+    for (const p of Object.values(cm.query.pages)) {
+      const info = p?.imageinfo?.[0];
+      if (info && /jpeg|jpg|png|webp/i.test(info.mime || '') && info.thumburl) {
+        pool.push(info.thumburl);
+      }
+    }
+  }
+
+  // 3. Wikipedia summary thumbnail (page 1 supplement)
+  const wk = settled[2]?.status === 'fulfilled' ? settled[2].value : null;
+  if (wk && wk.type === 'standard') {
+    const src = wk.thumbnail?.source || '';
+    const isDisambig = /may refer to|commonly refers to/i.test(wk.extract || '');
+    if (src && !/\.svg(\?|$)/i.test(src) && !isDisambig) pool.push(src);
+  }
+
+  const unique = [...new Set(pool)];
+  return { urls: shuffleList(unique), pageCount };
+}
+
+async function translateText(text, from, to) {
+  try {
+    const data = await fetchWithTimeout(
+      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${from}&tl=${to}&dt=t&dt=bd&q=${encodeURIComponent(text)}`
+    ).then((r) => r.json());
+    if (Array.isArray(data) && Array.isArray(data[0])) {
+      const res = data[0].map((part) => (Array.isArray(part) ? part[0] : '')).join('').trim();
+      if (res && res.toLowerCase() !== text.toLowerCase()) return res;
+    }
+  } catch (_) {}
+  try {
+    const mm = await fetchWithTimeout(
+      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${from}|${to}`
+    ).then((r) => r.json());
+    const cand = (mm?.responseData?.translatedText || '').trim();
+    if (cand && cand.toLowerCase() !== text.toLowerCase()) return cand;
+  } catch (_) {}
+  return '';
+}
+
+async function lookupEnglishWord(raw) {
+  const clean = raw.trim().replace(/\s+/g, ' ');
+  const isRussianInput = /[а-яА-ЯёЁ]/.test(clean) && !/[a-zA-Z]/.test(clean);
+
+  let en = clean;
+  let ru = '';
+
+  if (isRussianInput) {
+    ru = clean.toLowerCase();
+    const translatedEn = await translateText(clean, 'ru', 'en');
+    en = (translatedEn || '').replace(/^the\s+|^a\s+|^an\s+|^to\s+/i, '').trim();
+    if (en && en.length < 30) en = en.charAt(0).toLowerCase() + en.slice(1);
+    if (!en || !/[a-zA-Z]/.test(en)) {
+      throw new Error('Не удалось перевести слово на английский');
+    }
+  }
+
+  const low = en.toLowerCase();
+  const [trRes, dictRes, imgRes] = await Promise.allSettled([
+    isRussianInput ? Promise.resolve(ru) : translateText(en, 'en', 'ru'),
     fetchWithTimeout(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(low)}`).then((r) => (r.ok ? r.json() : null)),
-    low.length >= 3
-      ? fetchWithTimeout(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(en.replace(/ /g, '_'))}`).then((r) => (r.ok ? r.json() : null))
-      : Promise.resolve(null)
+    fetchImagePool(en, 1)
   ]);
 
-  // 1. Russian translation
-  let ru = '';
-  if (trRes.status === 'fulfilled' && Array.isArray(trRes.value) && Array.isArray(trRes.value[0])) {
-    ru = trRes.value[0].map((part) => (Array.isArray(part) ? part[0] : '')).join('').trim();
+  if (!isRussianInput) {
+    ru = trRes.status === 'fulfilled' ? (trRes.value || '') : '';
     if (ru && en === en.toLowerCase() && ru.length < 30) {
       ru = ru.charAt(0).toLowerCase() + ru.slice(1);
     }
   }
-  if (!ru || ru.toLowerCase() === low) {
-    try {
-      const mm = await fetchWithTimeout(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(en)}&langpair=en|ru`).then((r) => r.json());
-      const cand = (mm?.responseData?.translatedText || '').trim();
-      if (cand && cand.toLowerCase() !== low) ru = cand.toLowerCase();
-    } catch (_) {}
-  }
 
-  // 2. Phonetic, real audio & example sentence
+  // Phonetic, real audio & example sentence
   let phonetic = '';
   let audio = null;
   let example = '';
@@ -362,35 +466,36 @@ async function lookupEnglishWord(raw) {
     }
   }
 
-  // 3. Real association image from Wikipedia (skip disambiguations & SVGs)
-  let image = null;
-  if (wikiRes.status === 'fulfilled' && wikiRes.value && wikiRes.value.type === 'standard') {
-    const wv = wikiRes.value;
-    const src = wv.thumbnail?.source || '';
-    const isDisambig = /may refer to|commonly refers to/i.test(wv.extract || '');
-    if (src && !/\.svg(\?|$)/i.test(src) && !isDisambig) {
-      image = src;
-    }
-  }
+  // Randomized image pool (Openverse + Wikimedia Commons + Wikipedia)
+  const poolInfo = imgRes.status === 'fulfilled' && imgRes.value ? imgRes.value : { urls: [], pageCount: 1 };
+  const images = poolInfo.urls || [];
+  const image = images[0] || null;
 
   const emoji = pickAutoEmoji(en, ru, pos);
-  return {
+  const draft = {
     en,
     ru,
     phonetic,
     example,
     audio,
     image,
+    images,
+    imgIdx: 0,
+    imgPage: 1,
+    imgMaxPage: poolInfo.pageCount || 1,
+    imgLoadingMore: false,
     usePhoto: Boolean(image),
     emoji
   };
+  preloadNextImage(draft);
+  return draft;
 }
 
 function renderAddWordBoxHTML() {
   const draft = addWordDraft;
-  const previewWord = draft
-    ? { ...draft, image: draft.usePhoto ? draft.image : null }
-    : null;
+  const currentImg = draft && draft.usePhoto ? (draft.images?.[draft.imgIdx] || draft.image || null) : null;
+  const previewWord = draft ? { ...draft, image: currentImg } : null;
+  const totalPics = draft?.images?.length || 0;
 
   return `
     <div class="card" id="add-word-card" style="background:linear-gradient(180deg, var(--surface) 0%, var(--surface-soft) 100%);border-color:var(--border);">
@@ -398,10 +503,10 @@ function renderAddWordBoxHTML() {
         <span>✨ Добавить своё слово</span>
       </div>
       <div class="muted" style="margin-bottom:8px;">
-        Встретила новое слово в книге или видео? Впиши его на английском — я сама найду перевод, озвучку и картинку и добавлю во все 18 игр!
+        Встретила новое слово? Впиши его на английском или русском (например, <b>corn</b> или <b>кукуруза</b>) — подберу перевод, озвучку и картинки на выбор!
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
-        <input id="aw-input" type="text" class="text-input" placeholder="Английское слово (напр. butterfly)..." value="${escHtml(draft?.en || '')}" autocomplete="off" autocapitalize="none" style="flex:1;padding:10px 12px;font-size:14px;" />
+        <input id="aw-input" type="text" class="text-input" placeholder="Слово (напр. corn или кукуруза)..." value="${escHtml(draft?.en || '')}" autocomplete="off" autocapitalize="none" style="flex:1;padding:10px 12px;font-size:14px;" />
         <button id="aw-search" class="btn btn-primary btn-sm" ${addWordLoading ? 'disabled' : ''}>${addWordLoading ? '⏳ Ищу...' : '🔍 Найти'}</button>
       </div>
       ${addWordError ? `<div style="margin-top:7px;font-size:12.5px;font-weight:800;color:var(--danger);">${escHtml(addWordError)}</div>` : ''}
@@ -409,7 +514,7 @@ function renderAddWordBoxHTML() {
       ${draft ? `
         <div style="margin-top:12px;padding-top:12px;border-top:1.5px dashed var(--border);">
           <div style="display:flex;gap:12px;align-items:center;margin-bottom:10px;">
-            <div style="width:86px;height:66px;border-radius:12px;overflow:hidden;flex:0 0 auto;border:1.5px solid var(--border);box-shadow:var(--shadow-sm);">
+            <div style="width:116px;height:88px;border-radius:14px;overflow:hidden;flex:0 0 auto;border:1.5px solid var(--border);box-shadow:var(--shadow-sm);background:var(--surface-soft);">
               ${renderWordCardVisual(previewWord, true)}
             </div>
             <div style="flex:1;min-width:0;">
@@ -418,9 +523,12 @@ function renderAddWordBoxHTML() {
                 <button id="aw-say" class="icon-btn" title="Послушать">🔊</button>
               </div>
               ${draft.phonetic ? `<div class="muted" style="font-size:12px;">${escHtml(draft.phonetic)}</div>` : ''}
-              ${draft.image ? `
-                <button id="aw-toggle-pic" class="wish-tag" style="margin-top:5px;">${draft.usePhoto ? '🎨 Взять арт вместо фото' : '📷 Вернуть фото'}</button>
-              ` : ''}
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">
+                ${totalPics > 0 ? `
+                  <button id="aw-next-pic" class="btn btn-soft btn-sm" style="padding:5px 10px;font-size:12px;" ${draft.imgLoadingMore ? 'disabled' : ''}>${draft.imgLoadingMore ? '⏳ Ещё...' : `🔄 Другая`}</button>
+                  <button id="aw-toggle-pic" class="wish-tag" style="padding:5px 9px;font-size:11.5px;">${draft.usePhoto ? '🎨 Арт' : '📷 Фото'}</button>
+                ` : ''}
+              </div>
             </div>
           </div>
 
@@ -454,12 +562,12 @@ function bindAddWordBoxEvents() {
   const doSearch = async () => {
     const raw = (inputEl?.value || '').trim();
     if (!raw) {
-      addWordError = 'Впиши английское слово';
+      addWordError = 'Впиши слово на английском или русском';
       render();
       return;
     }
-    if (!/[a-zA-Z]/.test(raw)) {
-      addWordError = 'Введи слово английскими буквами (например, cozy или butterfly)';
+    if (!/[a-zA-Zа-яА-ЯёЁ]/.test(raw)) {
+      addWordError = 'Введи слово буквами (например, corn или кукуруза)';
       render();
       return;
     }
@@ -477,22 +585,36 @@ function bindAddWordBoxEvents() {
     render();
     try {
       const result = await lookupEnglishWord(clean);
-      addWordDraft = result;
-      if (!result.ru) {
-        addWordError = 'Перевод не подтянулся сам — впиши его ниже вручную и сохрани!';
+      if (allWords.some((w) => w.en.toLowerCase() === result.en.toLowerCase())) {
+        addWordError = `Слово «${result.en}» уже есть в словаре!`;
+        addWordDraft = null;
+      } else {
+        addWordDraft = result;
+        if (!result.ru) {
+          addWordError = 'Перевод не подтянулся сам — впиши его ниже вручную и сохрани!';
+        }
       }
     } catch (_) {
-      addWordDraft = {
-        en: clean,
-        ru: '',
-        phonetic: '',
-        example: '',
-        audio: null,
-        image: null,
-        usePhoto: false,
-        emoji: '✨'
-      };
-      addWordError = 'Не удалось достучаться до словаря — впиши перевод вручную ниже';
+      addWordDraft = /[a-zA-Z]/.test(clean)
+        ? {
+            en: clean,
+            ru: '',
+            phonetic: '',
+            example: '',
+            audio: null,
+            image: null,
+            images: [],
+            imgIdx: 0,
+            imgPage: 1,
+            imgMaxPage: 1,
+            imgLoadingMore: false,
+            usePhoto: false,
+            emoji: '✨'
+          }
+        : null;
+      addWordError = /[a-zA-Z]/.test(clean)
+        ? 'Не удалось достучаться до словаря — впиши перевод вручную ниже'
+        : 'Не удалось перевести слово — попробуй вписать его на английском';
     }
     addWordLoading = false;
     render();
@@ -505,14 +627,67 @@ function bindAddWordBoxEvents() {
 
   if (!addWordDraft) return;
 
+  const preserveDraftFields = () => {
+    addWordDraft.ru = (card.querySelector('#aw-ru')?.value || '').trim();
+    addWordDraft.example = (card.querySelector('#aw-ex')?.value || '').trim();
+  };
+
   card.querySelector('#aw-say')?.addEventListener('click', () => {
     speakWord(addWordDraft, 0.95, true);
   });
 
+  card.querySelector('#aw-next-pic')?.addEventListener('click', async () => {
+    sfx.click();
+    preserveDraftFields();
+    addWordDraft.usePhoto = true;
+
+    const nextIdx = (addWordDraft.imgIdx || 0) + 1;
+    if (nextIdx < (addWordDraft.images?.length || 0)) {
+      addWordDraft.imgIdx = nextIdx;
+      addWordDraft.image = addWordDraft.images[nextIdx];
+      preloadNextImage(addWordDraft);
+      render();
+      return;
+    }
+
+    // Reached end of current pool: fetch next page of fresh random photos!
+    if ((addWordDraft.imgPage || 1) < (addWordDraft.imgMaxPage || 1)) {
+      addWordDraft.imgLoadingMore = true;
+      render();
+      try {
+        const nextPage = (addWordDraft.imgPage || 1) + 1;
+        const more = await fetchImagePool(addWordDraft.en, nextPage);
+        addWordDraft.imgPage = nextPage;
+        const existing = new Set(addWordDraft.images || []);
+        const fresh = (more.urls || []).filter((u) => !existing.has(u));
+        if (fresh.length) {
+          addWordDraft.images.push(...fresh);
+          addWordDraft.imgIdx = nextIdx;
+          addWordDraft.image = addWordDraft.images[nextIdx];
+          preloadNextImage(addWordDraft);
+        } else {
+          addWordDraft.imgIdx = 0;
+          addWordDraft.image = addWordDraft.images[0] || null;
+        }
+      } catch (_) {
+        addWordDraft.imgIdx = 0;
+        addWordDraft.image = addWordDraft.images[0] || null;
+      }
+      addWordDraft.imgLoadingMore = false;
+      render();
+      return;
+    }
+
+    // Wrap around if all pages explored
+    addWordDraft.imgIdx = 0;
+    addWordDraft.image = addWordDraft.images[0] || null;
+    preloadNextImage(addWordDraft);
+    render();
+  });
+
   card.querySelector('#aw-toggle-pic')?.addEventListener('click', () => {
     sfx.click();
-    addWordDraft.ru = (card.querySelector('#aw-ru')?.value || '').trim();
-    addWordDraft.example = (card.querySelector('#aw-ex')?.value || '').trim();
+    preserveDraftFields();
     addWordDraft.usePhoto = !addWordDraft.usePhoto;
     render();
   });
@@ -520,8 +695,7 @@ function bindAddWordBoxEvents() {
   card.querySelectorAll('[data-aw-em]').forEach((b) => {
     b.addEventListener('click', () => {
       sfx.click();
-      addWordDraft.ru = (card.querySelector('#aw-ru')?.value || '').trim();
-      addWordDraft.example = (card.querySelector('#aw-ex')?.value || '').trim();
+      preserveDraftFields();
       addWordDraft.emoji = b.dataset.awEm;
       render();
     });
@@ -542,6 +716,9 @@ function bindAddWordBoxEvents() {
       card.querySelector('#aw-ru')?.focus();
       return;
     }
+    const chosenImg = addWordDraft.usePhoto
+      ? (addWordDraft.images?.[addWordDraft.imgIdx] || addWordDraft.image || null)
+      : null;
     const newWord = {
       id: 'u_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5),
       en: addWordDraft.en,
@@ -549,7 +726,7 @@ function bindAddWordBoxEvents() {
       phonetic: addWordDraft.phonetic || '',
       example,
       audio: addWordDraft.audio || null,
-      image: addWordDraft.usePhoto && addWordDraft.image ? addWordDraft.image : null,
+      image: chosenImg,
       emoji: addWordDraft.emoji || '✨',
       custom: true,
       week: 'my'
