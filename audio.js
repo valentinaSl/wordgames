@@ -147,3 +147,22 @@ export async function speakWord(wordOrText, rate = 0.95, force = false) {
   // Fallback 2: browser speech synthesis
   return speakTTS(text, rate);
 }
+
+// Speaks a full English example sentence (online neural audio with Web Speech fallback)
+export async function speakSentence(sentence, rate = 0.92, force = false) {
+  if ((muted && !force) || !sentence) return false;
+  const clean = String(sentence).trim();
+  if (!clean) return false;
+
+  if (currentVoiceAudio) {
+    try { currentVoiceAudio.pause(); currentVoiceAudio.currentTime = 0; } catch (_) {}
+    currentVoiceAudio = null;
+  }
+
+  if (clean.length <= 140) {
+    const onlineUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&type=2`;
+    const ok = await playAudioUrl(onlineUrl, rate);
+    if (ok) return true;
+  }
+  return speakTTS(clean, rate);
+}

@@ -1,6 +1,6 @@
-// Games 16-20: Find the Fake, Wheel of Fortune, Survival Streak, Audio Blitz, Boss Battle
+// Games 16-21: Find the Fake, Wheel of Fortune, Survival Streak, Audio Blitz, In Context, Boss Battle
 
-import { sfx, speakWord } from './audio.js';
+import { sfx, speakWord, speakSentence } from './audio.js';
 import { shuffle, pickDistractors } from './helpers.js';
 
 // 16. FIND THE FAKE (Найди фейк среди 4 пар)
@@ -491,6 +491,149 @@ export function runBoss(ctx) {
           ctx.record(word.id, false, 1);
           sfx.wrong();
           setTimeout(() => render(false, `😵 Промах! «${word.en}» = ${word.ru}`), 650);
+        }
+      });
+    });
+  }
+
+  render();
+}
+
+// 21. IN CONTEXT (В контексте — живые предложения с пропуском)
+function escapeRegExp(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function escapeHtmlMini(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function buildContextSentenceHTML(word, revealed = false, ok = true) {
+  const ex = (word.example || '').trim();
+  const en = (word.en || '').trim();
+  if (!ex) {
+    const slot = revealed
+      ? `<span class="ctx-slot ${ok ? 'ok' : 'fix'}">${escapeHtmlMini(en)}</span>`
+      : `<span class="ctx-slot blank">_______</span>`;
+    return `In English, ${slot} means «${escapeHtmlMini(word.ru)}».`;
+  }
+
+  const base = escapeRegExp(en);
+  const stem = en.length >= 4 && /e$/i.test(en) ? escapeRegExp(en.slice(0, -1)) : base;
+  const re = new RegExp(`\\b(${base}(?:s|es|ed|ing|d)?|${stem}(?:ed|ing))\\b`, 'i');
+  const m = ex.match(re);
+  if (!m) {
+    const slot = revealed
+      ? `<span class="ctx-slot ${ok ? 'ok' : 'fix'}">${escapeHtmlMini(en)}</span>`
+      : `<span class="ctx-slot blank">_______</span>`;
+    return `${escapeHtmlMini(ex)}<div style="margin-top:6px;">${slot}</div>`;
+  }
+
+  const idx = m.index;
+  const matched = m[0];
+  const before = escapeHtmlMini(ex.slice(0, idx));
+  const after = escapeHtmlMini(ex.slice(idx + matched.length));
+  const slot = revealed
+    ? `<span class="ctx-slot ${ok ? 'ok' : 'fix'}">${escapeHtmlMini(matched)}</span>`
+    : `<span class="ctx-slot blank">${'•'.repeat(Math.min(9, Math.max(5, matched.length)))}</span>`;
+  return `${before}${slot}${after}`;
+}
+
+export function runContext(ctx) {
+  const withEx = ctx.words.filter((w) => w.example && w.example.trim());
+  const extraEx = ctx.allWords.filter((w) => w.example && w.example.trim() && !withEx.some((x) => x.id === w.id));
+  const fallback = ctx.words.filter((w) => !withEx.some((x) => x.id === w.id));
+  const pool = [...withEx, ...shuffle(extraEx), ...fallback];
+  const rounds = pool.slice(0, Math.min(6, pool.length));
+
+  let idx = 0;
+  let coins = 0;
+  let hintShown = false;
+  const mistakes = [];
+
+  function render() {
+    if (idx >= rounds.length) {
+      ctx.finish({ coins, xp: 26, mistakes, summary: `Освоено ${rounds.length} слов в живом контексте! 📖` });
+      return;
+    }
+
+    const word = rounds[idx];
+    const opts = shuffle([word, ...pickDistractors(word, ctx.allWords, 3)]);
+    const hasRealEx = Boolean(word.example && word.example.trim());
+    ctx.setSub(`Фраза ${idx + 1}/${rounds.length}`);
+
+    ctx.stage.innerHTML = `
+      <div class="prompt-box" style="padding:18px 16px;">
+        <div class="muted" style="margin-bottom:8px;font-weight:800;">📖 Вставь подходящее слово по смыслу:</div>
+        <div id="ctx-sentence" class="ctx-sentence">${buildContextSentenceHTML(word, false)}</div>
+        <div id="ctx-hint-area" style="margin-top:10px;min-height:28px;">
+          ${hasRealEx ? (hintShown
+            ? `<span class="mastery-badge m-learn">💡 Подсказка: ${escapeHtmlMini(word.ru)}</span>`
+            : `<button id="ctx-hint-btn" class="wish-tag" style="padding:4px 10px;font-size:12px;">💡 Подсказка (перевод)</button>`
+          ) : ''}
+        </div>
+      </div>
+
+      <div class="choices-grid cols-2">
+        ${opts.map((o) => `<button class="choice-btn" data-id="${o.id}">${escapeHtmlMini(o.en)}</button>`).join('')}
+      </div>
+      <div id="ctx-after" style="margin-top:12px;text-align:center;"></div>
+    `;
+
+    ctx.stage.querySelector('#ctx-hint-btn')?.addEventListener('click', () => {
+      sfx.click();
+      hintShown = true;
+      const area = ctx.stage.querySelector('#ctx-hint-area');
+      if (area) area.innerHTML = `<span class="mastery-badge m-learn">💡 Подсказка: ${escapeHtmlMini(word.ru)}</span>`;
+    });
+
+    ctx.stage.querySelectorAll('.choice-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ok = btn.dataset.id === word.id;
+        btn.classList.add(ok ? 'correct' : 'wrong');
+        ctx.stage.querySelectorAll('.choice-btn').forEach((b) => {
+          b.disabled = true;
+          if (b.dataset.id === word.id) b.classList.add('correct');
+        });
+
+        const sentEl = ctx.stage.querySelector('#ctx-sentence');
+        if (sentEl) sentEl.innerHTML = buildContextSentenceHTML(word, true, ok);
+
+        if (ok) {
+          sfx.correct();
+          const gain = hintShown ? 4 : 6;
+          coins += gain;
+          ctx.addCoins(gain);
+          ctx.record(word.id, true, hintShown ? 4 : 5);
+        } else {
+          sfx.wrong();
+          mistakes.push(word);
+          ctx.record(word.id, false, 1);
+        }
+
+        if (hasRealEx) speakSentence(word.example, 0.92);
+        else speakWord(word, 0.95);
+
+        const afterEl = ctx.stage.querySelector('#ctx-after');
+        if (afterEl) {
+          afterEl.innerHTML = `
+            <div class="card" style="padding:11px 12px;margin-bottom:8px;background:${ok ? 'var(--mint-soft)' : 'var(--danger-soft)'};border-color:${ok ? 'var(--mint)' : 'var(--danger)'};">
+              <div style="font-weight:900;font-size:15px;">${escapeHtmlMini(word.en)} — ${escapeHtmlMini(word.ru)}</div>
+              ${hasRealEx ? `<button id="ctx-listen-ex" class="btn btn-outline btn-sm" style="margin-top:7px;">🔊 Послушать фразу ещё раз</button>` : ''}
+            </div>
+            <button id="ctx-next" class="btn btn-primary btn-full">${idx < rounds.length - 1 ? 'Следующая фраза →' : 'Завершить ✓'}</button>
+          `;
+          afterEl.querySelector('#ctx-listen-ex')?.addEventListener('click', () => speakSentence(word.example, 0.9, true));
+          afterEl.querySelector('#ctx-next')?.addEventListener('click', () => {
+            sfx.click();
+            idx += 1;
+            hintShown = false;
+            render();
+          });
         }
       });
     });

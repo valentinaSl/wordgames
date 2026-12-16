@@ -1,10 +1,13 @@
 // Pure WordGames application shell: 18 Mini-Games + SM-2 Dictionary + Pinterest Themes + Sister Wishbox
 
 import { THEME_ITEMS, GAMES_CATALOG } from './catalog.js';
-import { loadState, saveState, recordWordOutcome, finishGameSession } from './store.js';
+import {
+  loadState, saveState, recordWordOutcome, finishGameSession,
+  todayKey, dateOffsetKey, getStreakStatus, hasWeeklyFreezeAvailable, toggleFavoriteGame
+} from './store.js';
 import { getMasteryLevel, isWordDue, selectPracticeWords, formatNextReview } from './srs.js';
 import { renderWordCardVisual } from './art.js';
-import { sfx, speakWord, setMuted, isMuted } from './audio.js';
+import { sfx, speakWord, speakSentence, setMuted, isMuted } from './audio.js';
 import {
   initCloudAuth, getCloudUser, pullCloudState, pushCloudState, mergeStates,
   sendMagicLink, signInWithEmailPassword, signUpWithEmailPassword, signOutCloud
@@ -13,7 +16,7 @@ import {
 import { runFilword, runCipher, runPixelArt, runCrossword } from './puzzles.js';
 import { runWordle, runSkeleton, runWheelWords, runTypoDetective } from './classic.js';
 import { runMatch, runSwipe, runMemory, runBingo, runBomb } from './fast.js';
-import { runFake, runFortune, runStreak, runAudioBlitz, runBoss } from './action.js';
+import { runFake, runFortune, runStreak, runAudioBlitz, runContext, runBoss, buildContextSentenceHTML } from './action.js';
 
 const GAME_RUNNERS = {
   filword: runFilword,
@@ -33,6 +36,7 @@ const GAME_RUNNERS = {
   fortune: runFortune,
   streak: runStreak,
   audio: runAudioBlitz,
+  context: runContext,
   boss: runBoss
 };
 
@@ -86,7 +90,15 @@ function applyTheme() {
 
 function updateHUD() {
   applyTheme();
-  document.getElementById('hud-streak-val').textContent = state.streak || 0;
+  const st = getStreakStatus(state);
+  const streakBtn = document.getElementById('hud-streak-btn');
+  document.getElementById('hud-streak-val').textContent = st.activeStreak;
+  if (streakBtn) {
+    streakBtn.classList.toggle('streak-lit', st.studiedToday && st.activeStreak > 0);
+    streakBtn.title = st.canFreezeSave
+      ? `Серия ${st.activeStreak} дн. — заморозка ❄️ готова спасти её сегодня!`
+      : `Серия: ${st.activeStreak} дн. (рекорд: ${state.bestStreak || st.activeStreak})`;
+  }
   document.getElementById('hud-sound-btn').textContent = isMuted() ? '🔇' : '🔊';
   const cloudBtn = document.getElementById('hud-cloud-btn');
   const user = getCloudUser();
@@ -94,6 +106,106 @@ function updateHUD() {
     cloudBtn.textContent = user ? '☁️ ✔' : '☁️ Войти';
     cloudBtn.title = user ? `Синхронизация: ${user.email}` : 'Привязать почту (чтобы прогресс не пропал)';
   }
+}
+
+// ==================== STREAK & WEEKLY FREEZE MODAL ====================
+function openStreakModal() {
+  const st = getStreakStatus(state);
+  const freezeAvail = hasWeeklyFreezeAvailable(state);
+  const studySet = new Set(state.studyDays || []);
+  const dayNames = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+  const last7 = [];
+  for (let offset = 6; offset >= 0; offset--) {
+    const key = dateOffsetKey(offset);
+    const d = new Date(key + 'T12:00:00');
+    last7.push({
+      key,
+      label: dayNames[d.getDay()],
+      done: studySet.has(key),
+      frozen: state.freezeUsedDate === key && !studySet.has(key),
+      isToday: offset === 0
+    });
+  }
+
+  $modal.classList.remove('hidden');
+  $modal.innerHTML = `
+    <div class="modal-card" style="text-align:center;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <h3 style="margin:0;font-size:18px;font-weight:900;">🔥 Огонёк и серия</h3>
+        <button id="st-close" class="icon-btn">✕</button>
+      </div>
+
+      <div style="font-size:48px;line-height:1.1;margin-top:4px;">${st.studiedToday ? '🔥' : (st.activeStreak > 0 ? '🕯️' : '✨')}</div>
+      <div style="font-size:28px;font-weight:900;color:var(--accent-dark);">${st.activeStreak} ${st.activeStreak === 1 ? 'день' : (st.activeStreak >= 2 && st.activeStreak <= 4 ? 'дня' : 'дней')} подряд</div>
+      <div class="muted" style="margin-top:2px;">
+        Рекорд: <b>${Math.max(state.bestStreak || 0, st.activeStreak)}</b> · ${st.studiedToday ? 'Сегодня огонёк уже зажжён!' : (st.activeStreak > 0 ? 'Сыграй 1 раунд сегодня, чтобы не потерять серию' : 'Сыграй любую игру — зажжёшь серию!')}
+      </div>
+
+      <div class="streak-week-row">
+        ${last7.map((d) => `
+          <div class="streak-day-cell ${d.done ? 'done' : ''} ${d.frozen ? 'frozen' : ''} ${d.isToday ? 'today' : ''}">
+            <span>${d.label}</span>
+            <span style="font-size:16px;">${d.done ? '🔥' : (d.frozen ? '❄️' : '·')}</span>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="card" style="text-align:left;padding:11px 13px;margin-bottom:0;background:${freezeAvail ? '#EBF7FD' : 'var(--surface-soft)'};border-color:${freezeAvail ? '#87CBEF' : 'var(--border)'};">
+        <div style="font-weight:900;font-size:13.5px;">❄️ Заморозка серии: ${freezeAvail ? '1 доступна на этой неделе' : 'уже использована на этой неделе'}</div>
+        <div class="muted" style="font-size:12px;margin-top:3px;">
+          ${st.canFreezeSave
+            ? 'Пропустила вчера? Не страшно — просто сыграй сегодня, и заморозка автоматически спасёт твой огонёк!'
+            : (freezeAvail
+              ? 'Если случайно пропустишь 1 день, заморозка сама сработает при следующем заходе и спасёт серию. Обновляется каждый понедельник.'
+              : 'Заморозка спасла твою серию на этой неделе — новая бесплатная появится в понедельник!')}
+        </div>
+      </div>
+    </div>
+  `;
+
+  $modal.querySelector('#st-close').addEventListener('click', () => $modal.classList.add('hidden'));
+}
+
+// ==================== DAILY CHALLENGE (3-game smart mix) ====================
+const DC_SLOTS = [
+  ['match', 'swipe', 'memory', 'fake', 'bingo'],
+  ['context', 'audio', 'context', 'typo', 'skeleton'],
+  ['boss', 'fortune', 'pixelart', 'wheelwords', 'cipher']
+];
+
+function buildDailyPlaylist() {
+  const picked = [];
+  for (const bucket of DC_SLOTS) {
+    const avail = bucket.filter((id) => GAME_RUNNERS[id] && !picked.includes(id));
+    picked.push(avail[Math.floor(Math.random() * avail.length)]);
+  }
+  return picked;
+}
+
+function getOrCreateDailyChallenge(forceNew = false) {
+  const today = todayKey();
+  const dc = state.dailyChallenge;
+  if (!forceNew && dc && dc.date === today && Array.isArray(dc.games) && dc.games.length === 3) {
+    return dc;
+  }
+  state.dailyChallenge = {
+    date: today,
+    games: buildDailyPlaylist(),
+    step: 0,
+    completed: false,
+    totalScore: 0
+  };
+  saveState(state);
+  return state.dailyChallenge;
+}
+
+function startDailyChallenge(bonus = false) {
+  const dc = getOrCreateDailyChallenge(bonus);
+  if (dc.completed && !bonus) {
+    return startDailyChallenge(true);
+  }
+  const idx = Math.min(dc.step || 0, dc.games.length - 1);
+  launchGame(dc.games[idx], { isDailyChallenge: true });
 }
 
 // ==================== EMAIL CLOUD SYNC MODAL ====================
@@ -738,7 +850,7 @@ function bindAddWordBoxEvents() {
     sfx.win();
     addWordDraft = null;
     addWordError = '';
-    toast(`«${newWord.en}» добавлено в словарь и все 18 игр! ✨`);
+    toast(`«${newWord.en}» добавлено в словарь и все ${GAMES_CATALOG.length} игр! ✨`);
     render();
   });
 }
@@ -819,11 +931,37 @@ function bindWishboxEvents() {
   });
 }
 
-// ==================== TAB 1: 18 MINI-GAMES CATALOG ====================
+// ==================== TAB 1: 19 MINI-GAMES CATALOG ====================
 function renderGamesTab() {
   const dueCount = allWords.filter((w) => isWordDue(state.wordProgress[w.id])).length;
   const learnedCount = allWords.filter((w) => getMasteryLevel(state.wordProgress[w.id]).key === 'good').length;
-  const list = gameFilter === 'all' ? GAMES_CATALOG : GAMES_CATALOG.filter((g) => g.cat === gameFilter);
+  const favIds = Array.isArray(state.favoriteGames) ? state.favoriteGames : [];
+  const favSet = new Set(favIds);
+
+  if (gameFilter === 'fav' && favIds.length === 0) gameFilter = 'all';
+
+  let list =
+    gameFilter === 'all'
+      ? [...GAMES_CATALOG]
+      : gameFilter === 'fav'
+        ? GAMES_CATALOG.filter((g) => favSet.has(g.id))
+        : GAMES_CATALOG.filter((g) => g.cat === gameFilter);
+
+  // Always sort pinned favorite games to the top (in pin order)
+  list.sort((a, b) => {
+    const ai = favIds.indexOf(a.id);
+    const bi = favIds.indexOf(b.id);
+    if (ai >= 0 && bi >= 0) return ai - bi;
+    if (ai >= 0) return -1;
+    if (bi >= 0) return 1;
+    return 0;
+  });
+
+  const dc = getOrCreateDailyChallenge(false);
+  const dcGamesMeta = dc.games.map((id) => GAMES_CATALOG.find((g) => g.id === id)).filter(Boolean);
+  const puzzlesCount = GAMES_CATALOG.filter((g) => g.cat === 'puzzles').length;
+  const fastCount = GAMES_CATALOG.filter((g) => g.cat === 'fast').length;
+  const buildCount = GAMES_CATALOG.filter((g) => g.cat === 'build').length;
 
   $main.innerHTML = `
     <div class="hero-banner">
@@ -832,7 +970,27 @@ function renderGamesTab() {
           <div style="font-weight:900;font-size:17px;">📚 На сегодня: ${dueCount} слов</div>
           <div class="muted">Выучено: ${learnedCount} из ${allWords.length} · интервальное повторение</div>
         </div>
-        <button id="gm-surprise" class="btn btn-primary btn-sm">🎲 Случайная</button>
+        <button id="gm-surprise" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.75);">🎲 Случайная</button>
+      </div>
+
+      <div class="dc-strip">
+        <div class="dc-top">
+          <div style="font-weight:900;font-size:13.5px;">${dc.completed ? '🏆 Челлендж дня пройден!' : '⚡ Челлендж дня · 3 мини-игры'}</div>
+          <div class="dc-steps">
+            ${dcGamesMeta.map((gm, idx) => {
+              const isDone = dc.completed || idx < (dc.step || 0);
+              const isCur = !dc.completed && idx === (dc.step || 0);
+              return `<span class="dc-step-pill ${isDone ? 'done' : (isCur ? 'active' : '')}" title="${gm.title}">${isDone ? '✓' : gm.icon}</span>`;
+            }).join('')}
+          </div>
+        </div>
+        <button id="gm-daily-start" class="btn ${dc.completed ? 'btn-mint' : 'btn-primary'} btn-full btn-sm" style="padding:10px 14px;font-size:14px;">
+          ${dc.completed
+            ? `✅ Готово (${dc.totalScore || 0} ⭐) · Сыграть ещё микс`
+            : ((dc.step || 0) > 0
+              ? `⚡ Продолжить день (${dc.step + 1}/3: ${dcGamesMeta[dc.step]?.title || ''})`
+              : '⚡ Старт дня (3 мин)')}
+        </button>
       </div>
     </div>
 
@@ -845,27 +1003,30 @@ function renderGamesTab() {
 
     <div class="filter-row">
       <button class="filter-pill ${gameFilter === 'all' ? 'active' : ''}" data-gf="all">Все (${GAMES_CATALOG.length})</button>
-      <button class="filter-pill ${gameFilter === 'puzzles' ? 'active' : ''}" data-gf="puzzles">🧩 Головоломки (6)</button>
-      <button class="filter-pill ${gameFilter === 'fast' ? 'active' : ''}" data-gf="fast">⚡ Быстрые (7)</button>
-      <button class="filter-pill ${gameFilter === 'build' ? 'active' : ''}" data-gf="build">🔤 Слух и экшен (5)</button>
+      ${favIds.length ? `<button class="filter-pill ${gameFilter === 'fav' ? 'active' : ''}" data-gf="fav">⭐ Любимые (${favIds.length})</button>` : ''}
+      <button class="filter-pill ${gameFilter === 'puzzles' ? 'active' : ''}" data-gf="puzzles">🧩 Головоломки (${puzzlesCount})</button>
+      <button class="filter-pill ${gameFilter === 'fast' ? 'active' : ''}" data-gf="fast">⚡ Быстрые (${fastCount})</button>
+      <button class="filter-pill ${gameFilter === 'build' ? 'active' : ''}" data-gf="build">🔤 Слух и контекст (${buildCount})</button>
     </div>
 
     <div class="games-grid">
       ${list.map((g) => {
         const st = state.gameStats[g.id];
+        const isFav = favSet.has(g.id);
         let meta = 'Новая игра';
         if (st) {
           meta = `Игр: ${st.plays}` + (st.best !== null ? ` · Рекорд: ${st.best}${g.id === 'match' ? 'с' : ''}` : '');
         }
         return `
-          <button class="game-card" data-play="${g.id}">
+          <div class="game-card ${isFav ? 'is-fav' : ''}" role="button" tabindex="0" data-play="${g.id}">
             <div class="game-card-top">
               <span class="game-card-icon">${g.icon}</span>
+              <button type="button" class="fav-star-btn ${isFav ? 'active' : ''}" data-fav="${g.id}" title="${isFav ? 'Убрать из любимых' : 'Закрепить наверху'}" aria-label="Любимая игра">${isFav ? '★' : '☆'}</button>
             </div>
             <div class="game-card-title">${g.title}</div>
             <div class="game-card-desc">${g.desc}</div>
             <div class="game-card-meta">${meta}</div>
-          </button>
+          </div>
         `;
       }).join('')}
     </div>
@@ -882,14 +1043,29 @@ function renderGamesTab() {
     });
   });
 
-  $main.querySelectorAll('[data-play]').forEach((b) => {
-    b.addEventListener('click', () => launchGame(b.dataset.play));
+  $main.querySelectorAll('[data-fav]').forEach((b) => {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const added = toggleFavoriteGame(state, b.dataset.fav);
+      if (added) sfx.coin();
+      else sfx.click();
+      toast(added ? '⭐ Закреплено в топе!' : 'Убрано из любимых');
+      renderGamesTab();
+    });
+  });
+
+  $main.querySelectorAll('[data-play]').forEach((card) => {
+    card.addEventListener('click', () => launchGame(card.dataset.play));
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); launchGame(card.dataset.play); }
+    });
   });
 
   $main.querySelector('#gm-cloud-nudge')?.addEventListener('click', () => { sfx.click(); openCloudModal(); });
+  $main.querySelector('#gm-daily-start')?.addEventListener('click', () => startDailyChallenge(false));
   $main.querySelector('#gm-surprise').addEventListener('click', () => {
     const pick = list[Math.floor(Math.random() * list.length)];
-    launchGame(pick.id);
+    if (pick) launchGame(pick.id);
   });
 
   bindAddWordBoxEvents();
@@ -944,7 +1120,7 @@ function renderWordsTab() {
             <div style="flex:1;min-width:0;">
               <div class="word-en">${escHtml(w.en)} ${w.custom ? `<span title="Твоё слово" style="font-size:11px;">✨</span>` : ''} ${w.phonetic ? `<span style="font-weight:600;font-size:12px;color:var(--text-muted);">${escHtml(w.phonetic)}</span>` : ''}</div>
               <div class="word-ru">${escHtml(w.ru)}</div>
-              ${w.example ? `<div class="word-ex">${escHtml(w.example)}</div>` : ''}
+              ${w.example ? `<div class="word-ex">${buildContextSentenceHTML(w, true, true)} <button type="button" data-say-ex="${w.id}" title="Послушать фразу" style="border:none;background:none;cursor:pointer;padding:0 2px;font-size:12px;">💬</button></div>` : ''}
             </div>
             <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
               <div style="display:flex;gap:4px;">
@@ -976,6 +1152,13 @@ function renderWordsTab() {
     b.addEventListener('click', () => {
       const w = allWords.find((x) => x.id === b.dataset.say);
       if (w) speakWord(w, 0.95, true);
+    });
+  });
+
+  $main.querySelectorAll('[data-say-ex]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const w = allWords.find((x) => x.id === b.dataset.sayEx);
+      if (w && w.example) speakSentence(w.example, 0.92, true);
     });
   });
 
@@ -1025,8 +1208,11 @@ function openFlashcardWarmup(list) {
           <button id="fc-say" class="btn btn-outline btn-sm" style="margin-top:8px;">🔊 Послушать</button>
           ${flipped ? `
             <div style="margin-top:12px;padding-top:10px;border-top:1.5px dashed var(--border);">
-              <div style="font-size:21px;font-weight:900;color:var(--accent-dark);">${w.ru}</div>
-              ${w.example ? `<div class="muted" style="margin-top:4px;font-style:italic;">«${w.example}»</div>` : ''}
+              <div style="font-size:21px;font-weight:900;color:var(--accent-dark);">${escHtml(w.ru)}</div>
+              ${w.example ? `
+                <div class="word-ex" style="margin-top:6px;font-size:13px;color:var(--text);font-style:normal;">${buildContextSentenceHTML(w, true, true)}</div>
+                <button id="fc-say-ex" class="wish-tag" style="margin-top:6px;padding:4px 10px;font-size:11.5px;">🔊 Послушать фразу</button>
+              ` : ''}
             </div>
           ` : `<div class="muted" style="margin-top:12px;">Нажми на карточку, чтобы увидеть перевод</div>`}
         </div>
@@ -1039,6 +1225,7 @@ function openFlashcardWarmup(list) {
 
     $modal.querySelector('#fc-close').addEventListener('click', () => $modal.classList.add('hidden'));
     $modal.querySelector('#fc-say').addEventListener('click', (e) => { e.stopPropagation(); speakWord(w, 0.95, true); });
+    $modal.querySelector('#fc-say-ex')?.addEventListener('click', (e) => { e.stopPropagation(); speakSentence(w.example, 0.92, true); });
     $modal.querySelector('#fc-card').addEventListener('click', () => { sfx.click(); flipped = !flipped; draw(); });
     $modal.querySelector('#fc-prev').addEventListener('click', () => { if (i > 0) { i--; flipped = false; draw(); } });
     $modal.querySelector('#fc-next').addEventListener('click', () => {
@@ -1057,7 +1244,7 @@ function cleanupActiveGame() {
   }
 }
 
-function launchGame(gameId) {
+function launchGame(gameId, { isDailyChallenge = false } = {}) {
   const runner = GAME_RUNNERS[gameId];
   const meta = GAMES_CATALOG.find((g) => g.id === gameId);
   if (!runner || !meta) return;
@@ -1068,7 +1255,12 @@ function launchGame(gameId) {
   const practiceWords = selectPracticeWords(allWords, state.wordProgress, 12);
   let liveScore = 0;
 
-  document.getElementById('game-header-title').textContent = `${meta.icon} ${meta.title}`;
+  const dc = isDailyChallenge ? getOrCreateDailyChallenge(false) : null;
+  const dcStepNum = dc ? Math.min((dc.step || 0) + 1, dc.games.length) : 0;
+
+  document.getElementById('game-header-title').textContent = isDailyChallenge
+    ? `⚡ День ${dcStepNum}/3 · ${meta.icon} ${meta.title}`
+    : `${meta.icon} ${meta.title}`;
   document.getElementById('game-header-sub').textContent = 'Поехали!';
   document.getElementById('game-live-coins-val').textContent = '0';
   $overlay.classList.remove('hidden');
@@ -1087,7 +1279,8 @@ function launchGame(gameId) {
       sfx.coin();
     },
     record(wordId, isCorrect, quality = null) {
-      recordWordOutcome(state, wordId, isCorrect, quality);
+      const res = recordWordOutcome(state, wordId, isCorrect, quality);
+      if (res?.freezeSaved) toast('❄️ Заморозка спасла твой стрик!');
     },
     onCleanup(fn) {
       activeGameCleanups.push(fn);
@@ -1095,7 +1288,25 @@ function launchGame(gameId) {
     finish({ coins, summary = 'Отлично сыграно!', mistakes = [], bestMetric = null, lowerIsBetter = false, rewardImage = null }) {
       cleanupActiveGame();
       const score = typeof coins === 'number' ? coins : liveScore;
-      finishGameSession(state, { gameId, score, bestMetric, lowerIsBetter });
+      const streakRes = finishGameSession(state, { gameId, score, bestMetric, lowerIsBetter });
+      if (streakRes?.freezeSaved) toast('❄️ Заморозка спасла твой стрик!');
+
+      let dcDoneAll = false;
+      let dcNextGame = null;
+      let dcNextStepNum = 0;
+      if (isDailyChallenge && dc) {
+        dc.totalScore = (dc.totalScore || 0) + score;
+        dc.step = (dc.step || 0) + 1;
+        if (dc.step >= dc.games.length) {
+          dc.completed = true;
+          dcDoneAll = true;
+        } else {
+          dcNextGame = GAMES_CATALOG.find((g) => g.id === dc.games[dc.step]) || null;
+          dcNextStepNum = dc.step + 1;
+        }
+        saveState(state);
+      }
+
       updateHUD();
       sfx.win();
 
@@ -1105,29 +1316,41 @@ function launchGame(gameId) {
         if (m && !seen.has(m.id)) { seen.add(m.id); uniqueMistakes.push(m); }
       }
 
+      const headline = dcDoneAll
+        ? '🏆 Челлендж дня пройден!'
+        : (isDailyChallenge ? `⚡ Этап ${dcStepNum}/3 готов!` : 'Отличная игра!');
+
       $gameStage.innerHTML = `
         <div class="victory-box">
-          ${rewardImage ? `<div class="reveal-frame" style="width:200px;height:230px;margin-bottom:10px;"><img class="reveal-photo" src="${rewardImage}" alt="Открытая картинка" /></div>` : `<div class="victory-emoji">🎉</div>`}
-          <h2 style="margin:0 0 6px;font-weight:900;">Отличная игра!</h2>
+          ${rewardImage ? `<div class="reveal-frame" style="width:200px;height:230px;margin-bottom:10px;"><img class="reveal-photo" src="${rewardImage}" alt="Открытая картинка" /></div>` : `<div class="victory-emoji">${dcDoneAll ? '🏆' : '🎉'}</div>`}
+          <h2 style="margin:0 0 6px;font-weight:900;">${headline}</h2>
           <div class="muted" style="font-size:14px;">${summary}</div>
-          <div class="victory-coins">⭐ ${score} очков</div>
+          <div class="victory-coins">⭐ ${dcDoneAll ? `${dc.totalScore} за день` : `${score} очков`}</div>
+          ${dcDoneAll ? `<div style="margin-bottom:8px;font-weight:900;font-size:14px;color:var(--accent-dark);">🔥 Серия: ${state.streak || 1} дн. подряд!</div>` : ''}
 
           ${uniqueMistakes.length ? `
             <div class="card" style="text-align:left;margin-top:12px;">
               <div style="font-weight:900;font-size:13.5px;margin-bottom:6px;">Повторим слова, где были промахи (ушли в приоритет):</div>
               ${uniqueMistakes.map((w) => `
                 <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--border);">
-                  <span><strong>${w.en}</strong> — ${w.ru}</span>
+                  <span><strong>${escHtml(w.en)}</strong> — ${escHtml(w.ru)}</span>
                   <button class="icon-btn" data-vsay="${w.id}">🔊</button>
                 </div>
               `).join('')}
             </div>
           ` : ''}
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;">
-            <button id="vc-again" class="btn btn-primary">🔄 Ещё раз</button>
-            <button id="vc-catalog" class="btn btn-lav">🎮 Все игры</button>
-          </div>
+          ${dcNextGame ? `
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
+              <button id="vc-dc-next" class="btn btn-primary btn-full">➡️ Игра ${dcNextStepNum}/3: ${dcNextGame.icon} ${dcNextGame.title}</button>
+              <button id="vc-catalog" class="btn btn-outline btn-full btn-sm">Пауза (вернуться позже)</button>
+            </div>
+          ` : `
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;">
+              <button id="vc-again" class="btn btn-primary">${dcDoneAll ? '⚡ Ещё микс' : '🔄 Ещё раз'}</button>
+              <button id="vc-catalog" class="btn btn-lav">🎮 Все игры</button>
+            </div>
+          `}
         </div>
       `;
 
@@ -1137,8 +1360,12 @@ function launchGame(gameId) {
           if (w) speakWord(w, 0.95, true);
         });
       });
-      $gameStage.querySelector('#vc-again').addEventListener('click', () => launchGame(gameId));
-      $gameStage.querySelector('#vc-catalog').addEventListener('click', () => { closeGameOverlay(); switchTab('games'); });
+      $gameStage.querySelector('#vc-dc-next')?.addEventListener('click', () => launchGame(dcNextGame.id, { isDailyChallenge: true }));
+      $gameStage.querySelector('#vc-again')?.addEventListener('click', () => {
+        if (dcDoneAll) startDailyChallenge(true);
+        else launchGame(gameId);
+      });
+      $gameStage.querySelector('#vc-catalog')?.addEventListener('click', () => { closeGameOverlay(); switchTab('games'); });
     }
   };
 
@@ -1195,6 +1422,7 @@ async function init() {
     btn.addEventListener('click', () => { sfx.click(); switchTab(btn.dataset.tab); });
   });
 
+  document.getElementById('hud-streak-btn').addEventListener('click', () => { sfx.click(); openStreakModal(); });
   document.getElementById('hud-cloud-btn').addEventListener('click', () => { sfx.click(); openCloudModal(); });
   document.getElementById('hud-theme-btn').addEventListener('click', () => { sfx.click(); openThemeModal(); });
   document.getElementById('hud-sound-btn').addEventListener('click', () => {

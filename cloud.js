@@ -38,14 +38,39 @@ async function ensureClient() {
 // Merge local + cloud progress so logging in on an existing phone never loses words
 export function mergeStates(localState, cloudState) {
   if (!cloudState || typeof cloudState !== 'object') return { ...localState };
+  const useLocalFavs = (localState.favUpdatedAt || 0) > (cloudState.favUpdatedAt || 0);
+  const localDc = localState.dailyChallenge;
+  const cloudDc = cloudState.dailyChallenge;
+  let dailyChallenge = cloudDc || localDc || null;
+  if (localDc && cloudDc) {
+    if ((localDc.date || '') > (cloudDc.date || '')) dailyChallenge = localDc;
+    else if ((cloudDc.date || '') > (localDc.date || '')) dailyChallenge = cloudDc;
+    else dailyChallenge = (localDc.step || 0) >= (cloudDc.step || 0) ? localDc : cloudDc;
+  }
+
   const merged = {
     ...localState,
     ...cloudState,
     streak: Math.max(localState.streak || 0, cloudState.streak || 0),
+    bestStreak: Math.max(localState.bestStreak || 0, cloudState.bestStreak || 0, localState.streak || 0, cloudState.streak || 0),
     lastStudyDate:
       (localState.lastStudyDate || '') >= (cloudState.lastStudyDate || '')
         ? localState.lastStudyDate
         : cloudState.lastStudyDate,
+    studyDays: [...new Set([...(localState.studyDays || []), ...(cloudState.studyDays || [])])].sort().slice(-90),
+    streakFreezeWeek:
+      (localState.streakFreezeWeek || '') >= (cloudState.streakFreezeWeek || '')
+        ? localState.streakFreezeWeek
+        : cloudState.streakFreezeWeek,
+    freezeUsedDate:
+      (localState.freezeUsedDate || '') >= (cloudState.freezeUsedDate || '')
+        ? localState.freezeUsedDate
+        : cloudState.freezeUsedDate,
+    favoriteGames: useLocalFavs
+      ? [...(localState.favoriteGames || [])]
+      : [...(cloudState.favoriteGames || localState.favoriteGames || [])],
+    favUpdatedAt: Math.max(localState.favUpdatedAt || 0, cloudState.favUpdatedAt || 0),
+    dailyChallenge,
     theme: cloudState.theme || localState.theme || 'autumn_lilac',
     unlockedArt: [...new Set([...(localState.unlockedArt || []), ...(cloudState.unlockedArt || [])])],
     wishes: [...(cloudState.wishes || []), ...(localState.wishes || [])]
