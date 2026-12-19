@@ -103,14 +103,26 @@ export function runSwipe(ctx) {
   let idx = 0;
   let combo = 0;
   let coins = 0;
+  let locked = false;
+  let nextTimer = null;
   const mistakes = [];
 
+  function goNext() {
+    if (nextTimer) { clearTimeout(nextTimer); nextTimer = null; }
+    locked = false;
+    idx += 1;
+    render();
+  }
+
   function answer(userSaysTrue) {
+    if (locked) return;
+    locked = true;
     const card = deck[idx];
     const ok = userSaysTrue === card.isTrue;
+    let gain = 0;
     if (ok) {
       combo += 1;
-      const gain = combo >= 4 ? 5 : 3;
+      gain = combo >= 4 ? 5 : 3;
       coins += gain;
       ctx.addCoins(gain);
       ctx.record(card.word.id, true, 4);
@@ -121,8 +133,39 @@ export function runSwipe(ctx) {
       ctx.record(card.word.id, false, 1);
       sfx.wrong();
     }
-    idx += 1;
-    render();
+
+    ctx.setSub(`Карточка ${idx + 1}/${deck.length} · Комбо ×${combo}`);
+
+    const cardEl = ctx.stage.querySelector('#sw-card');
+    const fbEl = ctx.stage.querySelector('#sw-feedback');
+    const btnsEl = ctx.stage.querySelector('#sw-btns');
+    if (cardEl) {
+      cardEl.style.transform = '';
+      cardEl.style.borderColor = ok ? 'var(--mint)' : 'var(--danger)';
+      cardEl.style.background = ok ? 'var(--mint-soft)' : 'var(--danger-soft)';
+    }
+    if (fbEl) {
+      fbEl.style.display = 'block';
+      fbEl.style.background = ok ? '#E8FAF3' : '#FDECEC';
+      fbEl.style.color = ok ? '#126E4B' : '#B0222E';
+      fbEl.style.border = `1.5px solid ${ok ? 'var(--mint)' : 'var(--danger)'}`;
+      if (ok) {
+        fbEl.innerHTML = card.isTrue
+          ? `✅ Правильно! +${gain} · <b>${card.word.en}</b> — ${card.word.ru}`
+          : `✅ Правильно, это ложь! +${gain}<div style="font-weight:700;margin-top:3px;">Настоящий перевод: <b>${card.word.ru}</b></div>`;
+      } else {
+        fbEl.innerHTML = card.isTrue
+          ? `❌ Неверно — это была <b>Правда</b>!<div style="font-weight:700;margin-top:3px;">${card.word.en} — <b>${card.word.ru}</b></div>`
+          : `❌ Неверно — это была <b>Ложь</b>!<div style="font-weight:700;margin-top:3px;">Правильно: ${card.word.en} — <b>${card.word.ru}</b></div>`;
+      }
+    }
+    if (btnsEl) {
+      btnsEl.style.gridTemplateColumns = '1fr';
+      btnsEl.innerHTML = `<button id="sw-next" class="btn btn-primary btn-full" style="padding:14px;font-size:16px;">Дальше →</button>`;
+      btnsEl.querySelector('#sw-next').addEventListener('click', goNext);
+    }
+
+    nextTimer = setTimeout(goNext, ok ? 1100 : 2100);
   }
 
   function render() {
@@ -142,8 +185,9 @@ export function runSwipe(ctx) {
         <div style="font-size:26px;font-weight:900;">${card.word.en} <button id="sw-say" class="icon-btn">🔊</button></div>
         <div style="font-size:14px;color:var(--text-muted);margin:8px 0;">означает</div>
         <div style="font-size:23px;font-weight:900;color:var(--accent-dark);">«${card.shownRu}»</div>
+        <div id="sw-feedback" style="display:none;margin-top:12px;padding:10px 12px;border-radius:12px;font-size:14px;font-weight:900;line-height:1.35;"></div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+      <div id="sw-btns" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
         <button id="sw-no" class="btn" style="background:var(--danger-soft);color:#B0222E;padding:16px;font-size:16px;">❌ Ложь</button>
         <button id="sw-yes" class="btn" style="background:var(--mint-soft);color:#126E4B;padding:16px;font-size:16px;">✅ Правда</button>
       </div>
@@ -157,18 +201,18 @@ export function runSwipe(ctx) {
     const cardEl = ctx.stage.querySelector('#sw-card');
     let startX = null;
     cardEl.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button')) return;
+      if (locked || e.target.closest('button')) return;
       startX = e.clientX;
       cardEl.setPointerCapture(e.pointerId);
     });
     cardEl.addEventListener('pointermove', (e) => {
-      if (startX === null) return;
+      if (locked || startX === null) return;
       const dx = e.clientX - startX;
       cardEl.style.transform = `translateX(${dx}px) rotate(${dx * 0.05}deg)`;
       cardEl.style.borderColor = dx > 35 ? 'var(--mint)' : dx < -35 ? 'var(--danger)' : 'var(--border)';
     });
     cardEl.addEventListener('pointerup', (e) => {
-      if (startX === null) return;
+      if (locked || startX === null) return;
       const dx = e.clientX - startX;
       startX = null;
       if (dx > 65) answer(true);
