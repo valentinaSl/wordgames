@@ -29,6 +29,8 @@ let wordLookupCache = new Map();
 let activeWordState = null; // { word, rawToken, sentence, loading, draft, ru, error, saved }
 let showTranscript = true;
 let showLineTranslation = false;
+let isPseudoFullscreen = false;
+let fsChangeHandler = null;
 
 function esc(str) {
   return String(str ?? '')
@@ -236,6 +238,18 @@ function getKnownWordSet(allWords) {
 }
 
 function cleanupPlayer() {
+  if (fsChangeHandler) {
+    document.removeEventListener('fullscreenchange', fsChangeHandler);
+    document.removeEventListener('webkitfullscreenchange', fsChangeHandler);
+    fsChangeHandler = null;
+  }
+  if (document.fullscreenElement) {
+    try { document.exitFullscreen(); } catch (_) {}
+  }
+  if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+    try { screen.orientation.unlock(); } catch (_) {}
+  }
+  isPseudoFullscreen = false;
   if (syncInterval) {
     clearInterval(syncInterval);
     syncInterval = null;
@@ -295,19 +309,31 @@ async function openVideoPlayer(video, deps) {
     </div>
 
     <div class="vp-scroll">
-      <div class="vp-player-shell">
-        <div id="vp-yt-mount" class="vp-yt-mount"></div>
-      </div>
+      <!-- Stage Root: goes FULLSCREEN as a single unit (video + clickable overlay subtitles + word popup!) -->
+      <div class="vp-stage-root" id="vp-stage-root">
+        <div class="vp-video-box" id="vp-video-box">
+          <div id="vp-yt-mount" class="vp-yt-mount"></div>
 
-      <!-- Interactive Clickable Subtitle Box -->
-      <div class="vp-sub-stage" id="vp-sub-stage">
-        <div class="vp-sub-hint" id="vp-sub-hint">Нажми Play ▶ — субтитры появятся здесь (тыкай на любое слово для перевода)</div>
-        <div class="vp-sub-line" id="vp-sub-line"></div>
-        <div class="vp-sub-ru hidden" id="vp-sub-ru"></div>
-      </div>
+          <!-- Top-right floating buttons over video (Fullscreen + mini tools visible in fullscreen) -->
+          <div class="vp-fs-hud">
+            <button type="button" class="vp-hud-chip vp-fs-only" id="vp-fs-repeat" title="Повторить фразу">🔁</button>
+            <button type="button" class="vp-hud-chip vp-fs-only" id="vp-fs-tr" title="Перевести фразу">🇷🇺</button>
+            <button type="button" class="vp-hud-chip vp-fs-only" id="vp-fs-speed" title="Скорость">1x</button>
+            <button type="button" class="vp-hud-chip vp-hud-fs-btn" id="vp-fs-btn" title="Полный экран с субтитрами">⛶</button>
+          </div>
 
-      <!-- Word Translation & Add-to-WordGames Popup Card -->
-      <div class="vp-word-card hidden" id="vp-word-card"></div>
+          <!-- Clickable English Subtitles DIRECTLY OVER THE VIDEO -->
+          <div class="vp-overlay-subs" id="vp-overlay-subs">
+            <div class="vp-sub-pill hidden" id="vp-sub-pill">
+              <div class="vp-sub-line" id="vp-sub-line"></div>
+              <div class="vp-sub-ru hidden" id="vp-sub-ru"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Word Translation & Add-to-WordGames Popup Card (floats over video in fullscreen, sits neatly below in portrait) -->
+        <div class="vp-word-card hidden" id="vp-word-card"></div>
+      </div>
 
       <!-- Playback & Subtitle Controls -->
       <div class="vp-controls-bar">
@@ -325,16 +351,16 @@ async function openVideoPlayer(video, deps) {
       </div>
 
       <div class="vp-actions-row">
+        <button type="button" class="btn btn-primary btn-sm" id="vp-fs-wide" style="flex:1;">⛶ На весь экран</button>
         <button type="button" class="btn btn-soft btn-sm" id="vp-tr-line" style="flex:1;">🇷🇺 Перевести фразу</button>
-        <button type="button" class="btn btn-outline btn-sm" id="vp-toggle-script">📜 Весь текст</button>
-        <a class="btn btn-outline btn-sm" href="https://www.youtube.com/watch?v=${esc(video.id)}" target="_blank" rel="noopener" title="Открыть на YouTube">↗ YT</a>
+        <button type="button" class="btn btn-outline btn-sm" id="vp-toggle-script">📜 Текст</button>
       </div>
 
       <!-- Full Interactive Clickable Transcript -->
       <div class="vp-transcript-wrap" id="vp-transcript-wrap">
         <div class="vp-transcript-head">
           <span>📜 Субтитры серии (<span id="vp-cue-count">...</span>)</span>
-          <span class="muted" style="font-size:11px;">Нажми время → перемотка · слово → перевод</span>
+          <span class="muted" style="font-size:11px;">Нажми слово прямо на видео или здесь → пауза + перевод</span>
         </div>
         <div class="vp-transcript-list" id="vp-transcript-list">
           <div class="muted" style="padding:14px;text-align:center;">Загружаем субтитры...</div>
@@ -343,14 +369,80 @@ async function openVideoPlayer(video, deps) {
     </div>
   `;
 
+  const $stageRoot = overlay.querySelector('#vp-stage-root');
+  const $subPill = overlay.querySelector('#vp-sub-pill');
   const $subLine = overlay.querySelector('#vp-sub-line');
-  const $subHint = overlay.querySelector('#vp-sub-hint');
   const $subRu = overlay.querySelector('#vp-sub-ru');
   const $wordCard = overlay.querySelector('#vp-word-card');
   const $transcriptWrap = overlay.querySelector('#vp-transcript-wrap');
   const $transcriptList = overlay.querySelector('#vp-transcript-list');
   const $cueCount = overlay.querySelector('#vp-cue-count');
   const $trLineBtn = overlay.querySelector('#vp-tr-line');
+  const $fsBtn = overlay.querySelector('#vp-fs-btn');
+  const $fsWideBtn = overlay.querySelector('#vp-fs-wide');
+  const $fsSpeedBtn = overlay.querySelector('#vp-fs-speed');
+
+  function isInFullscreen() {
+    return isPseudoFullscreen || document.fullscreenElement === $stageRoot || document.webkitFullscreenElement === $stageRoot;
+  }
+
+  function syncFsButtons() {
+    const active = isInFullscreen();
+    $stageRoot.classList.toggle('is-fs-active', active);
+    $fsBtn.textContent = active ? '✕' : '⛶';
+    $fsBtn.title = active ? 'Выйти из полного экрана' : 'Полный экран с субтитрами';
+    $fsWideBtn.textContent = active ? '✕ Свернуть экран' : '⛶ На весь экран';
+  }
+
+  async function toggleFullscreen() {
+    sfx.click();
+    if (isInFullscreen()) {
+      isPseudoFullscreen = false;
+      $stageRoot.classList.remove('is-pseudo-fs');
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        try {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } catch (_) {}
+      }
+      if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+        try { screen.orientation.unlock(); } catch (_) {}
+      }
+      syncFsButtons();
+      return;
+    }
+
+    // Try native Fullscreen API on the whole stageRoot (keeps clickable subtitles + popup on top!)
+    const req = $stageRoot.requestFullscreen || $stageRoot.webkitRequestFullscreen;
+    if (typeof req === 'function') {
+      try {
+        await req.call($stageRoot);
+        if (screen.orientation && typeof screen.orientation.lock === 'function') {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+        syncFsButtons();
+        return;
+      } catch (_) {
+        // Fall through to CSS pseudo-fullscreen (iPhone Safari!)
+      }
+    }
+    isPseudoFullscreen = true;
+    $stageRoot.classList.add('is-pseudo-fs');
+    syncFsButtons();
+  }
+
+  fsChangeHandler = () => {
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      isPseudoFullscreen = false;
+      $stageRoot.classList.remove('is-pseudo-fs');
+    }
+    syncFsButtons();
+  };
+  document.addEventListener('fullscreenchange', fsChangeHandler);
+  document.addEventListener('webkitfullscreenchange', fsChangeHandler);
+
+  $fsBtn.addEventListener('click', toggleFullscreen);
+  $fsWideBtn.addEventListener('click', toggleFullscreen);
 
   overlay.querySelector('#vp-close').addEventListener('click', () => {
     sfx.click();
@@ -405,7 +497,7 @@ async function openVideoPlayer(video, deps) {
 
     if (idx >= 0 && currentCues[idx]) {
       const cue = currentCues[idx];
-      $subHint.classList.add('hidden');
+      $subPill.classList.remove('hidden');
       $subLine.innerHTML = tokenizeLine(cue.t, known);
       showLineTranslation = false;
       $subRu.classList.add('hidden');
@@ -413,10 +505,7 @@ async function openVideoPlayer(video, deps) {
       $trLineBtn.textContent = '🇷🇺 Перевести фразу';
     } else {
       $subLine.innerHTML = '';
-      $subHint.classList.remove('hidden');
-      $subHint.textContent = currentCues.length
-        ? '… (пауза в диалоге — субтитры появятся, как только заговорят)'
-        : 'Для этой серии субтитры не загрузились';
+      $subPill.classList.add('hidden');
       $subRu.classList.add('hidden');
     }
 
@@ -654,13 +743,16 @@ async function openVideoPlayer(video, deps) {
     else activePlayer.playVideo();
   });
 
-  overlay.querySelector('#vp-repeat-cue').addEventListener('click', () => {
+  const repeatCurrentCue = () => {
     if (!activePlayer || !currentCues.length) return;
     sfx.click();
     const idx = currentCueIdx >= 0 ? currentCueIdx : 0;
     activePlayer.seekTo(currentCues[idx].s, true);
     activePlayer.playVideo();
-  });
+  };
+
+  overlay.querySelector('#vp-repeat-cue').addEventListener('click', repeatCurrentCue);
+  overlay.querySelector('#vp-fs-repeat').addEventListener('click', repeatCurrentCue);
 
   overlay.querySelector('#vp-prev-cue').addEventListener('click', () => {
     if (!activePlayer || !currentCues.length) return;
@@ -680,19 +772,31 @@ async function openVideoPlayer(video, deps) {
     renderCurrentCue(idx, true);
   });
 
+  function applySpeed(spd) {
+    currentSpeed = spd;
+    overlay.querySelectorAll('[data-spd]').forEach((b) => b.classList.toggle('active', Number(b.dataset.spd) === spd));
+    $fsSpeedBtn.textContent = `${spd}x`;
+    if (activePlayer && typeof activePlayer.setPlaybackRate === 'function') {
+      try { activePlayer.setPlaybackRate(currentSpeed); } catch (_) {}
+    }
+    deps.toast(`Скорость: ${currentSpeed}x`);
+  }
+
   overlay.querySelectorAll('[data-spd]').forEach((btn) => {
     btn.addEventListener('click', () => {
       sfx.click();
-      currentSpeed = Number(btn.dataset.spd);
-      overlay.querySelectorAll('[data-spd]').forEach((b) => b.classList.toggle('active', b === btn));
-      if (activePlayer && typeof activePlayer.setPlaybackRate === 'function') {
-        try { activePlayer.setPlaybackRate(currentSpeed); } catch (_) {}
-      }
-      deps.toast(`Скорость: ${currentSpeed}x`);
+      applySpeed(Number(btn.dataset.spd));
     });
   });
 
-  $trLineBtn.addEventListener('click', async () => {
+  $fsSpeedBtn.addEventListener('click', () => {
+    sfx.click();
+    const order = [1, 0.85, 0.75];
+    const next = order[(order.indexOf(currentSpeed) + 1) % order.length];
+    applySpeed(next);
+  });
+
+  async function toggleLineTranslation() {
     const cue = currentCues[currentCueIdx];
     if (!cue) {
       deps.toast('Сначала запусти видео, чтобы появилась фраза');
@@ -719,7 +823,10 @@ async function openVideoPlayer(video, deps) {
     if (currentCues[currentCueIdx]?.t === cue.t && showLineTranslation) {
       $subRu.textContent = finalRu;
     }
-  });
+  }
+
+  $trLineBtn.addEventListener('click', toggleLineTranslation);
+  overlay.querySelector('#vp-fs-tr').addEventListener('click', toggleLineTranslation);
 
   overlay.querySelector('#vp-toggle-script').addEventListener('click', () => {
     sfx.click();
@@ -745,6 +852,7 @@ async function openVideoPlayer(video, deps) {
       videoId: video.id,
       playerVars: {
         playsinline: 1,
+        fs: 0,
         rel: 0,
         modestbranding: 1,
         cc_load_policy: 0,
@@ -785,8 +893,7 @@ async function openVideoPlayer(video, deps) {
     // Fallback iframe if YouTube JS API is blocked
     const mount = overlay.querySelector('#vp-yt-mount');
     if (mount) {
-      mount.innerHTML = `<iframe src="https://www.youtube.com/embed/${esc(video.id)}?playsinline=1&rel=0" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="width:100%;height:100%;"></iframe>`;
+      mount.innerHTML = `<iframe src="https://www.youtube.com/embed/${esc(video.id)}?playsinline=1&fs=0&rel=0" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" style="width:100%;height:100%;"></iframe>`;
     }
-    $subHint.textContent = 'Нажимай на любые слова в полном тексте субтитров ниже — перевод и «＋ В словарь» работают!';
   }
 }
