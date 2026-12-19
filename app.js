@@ -2,9 +2,10 @@
 
 import { THEME_ITEMS, GAMES_CATALOG } from './catalog.js';
 import {
-  loadState, saveState, recordWordOutcome, finishGameSession,
+  loadState, saveState, recordWordOutcome, finishGameSession, touchStudyStreak,
   todayKey, dateOffsetKey, getStreakStatus, hasWeeklyFreezeAvailable, toggleFavoriteGame
 } from './store.js';
+import { loadVideosCatalog, renderVideosTab, closeVideoPlayer } from './videos.js';
 import { getMasteryLevel, isWordDue, selectPracticeWords, formatNextReview } from './srs.js';
 import { renderWordCardVisual } from './art.js';
 import { sfx, speakWord, speakSentence, setMuted, isMuted } from './audio.js';
@@ -1382,7 +1383,58 @@ function closeGameOverlay() {
 }
 
 // ==================== NAVIGATION & INIT ====================
+function addWordFromVideo({ en, ru, phonetic = '', example = '', audio = null, image = null, emoji = '🎬', sourceVideo = '' }) {
+  const cleanEn = String(en || '').trim();
+  const cleanRu = String(ru || '').trim();
+  if (!cleanEn || !cleanRu) return false;
+  if (allWords.some((w) => w.en && w.en.toLowerCase() === cleanEn.toLowerCase())) {
+    toast(`Слово «${cleanEn}» уже есть в словаре!`);
+    return false;
+  }
+  const newWord = {
+    id: 'u_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5),
+    en: cleanEn,
+    ru: cleanRu,
+    phonetic,
+    example,
+    audio,
+    image,
+    emoji,
+    custom: true,
+    week: 'my',
+    sourceVideo
+  };
+  if (!Array.isArray(state.customWords)) state.customWords = [];
+  state.customWords.push(newWord);
+  touchStudyStreak(state);
+  rebuildAllWords();
+  saveState(state);
+  updateHUD();
+  sfx.win();
+  toast(`«${newWord.en}» добавлено в словарь и все ${GAMES_CATALOG.length} игр! ✨`);
+  return true;
+}
+
+function getVideosDeps() {
+  return {
+    state,
+    getAllWords: () => allWords,
+    saveState,
+    toast,
+    lookupEnglishWord,
+    translateText,
+    addWordFromVideo,
+    touchStreak: () => {
+      const res = touchStudyStreak(state);
+      if (res?.freezeSaved) toast('❄️ Заморозка спасла твой стрик!');
+      updateHUD();
+    },
+    onClose: () => render()
+  };
+}
+
 function switchTab(tab) {
+  closeVideoPlayer();
   currentTab = tab;
   document.querySelectorAll('.nav-item').forEach((el) => {
     el.classList.toggle('active', el.dataset.tab === tab);
@@ -1393,6 +1445,7 @@ function switchTab(tab) {
 function render() {
   updateHUD();
   if (currentTab === 'words') renderWordsTab();
+  else if (currentTab === 'videos') renderVideosTab($main, getVideosDeps());
   else renderGamesTab();
 }
 
@@ -1438,6 +1491,9 @@ async function init() {
     closeGameOverlay();
     render();
   });
+
+  // Preload cartoon catalog in background
+  loadVideosCatalog().catch(() => {});
 
   render();
 

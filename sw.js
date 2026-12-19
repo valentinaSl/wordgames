@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wordgames-v14';
+const CACHE_NAME = 'wordgames-v15';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './icon.svg',
   './style.css',
   './words.json',
+  './videos.json',
   './app.js',
   './art.js',
   './audio.js',
@@ -13,6 +14,7 @@ const ASSETS = [
   './cloud.js',
   './srs.js',
   './store.js',
+  './videos.js',
   './helpers.js',
   './puzzles.js',
   './classic.js',
@@ -37,8 +39,12 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Network-first for words.json so weekly word updates always arrive fresh!
-  if (event.request.url.includes('words.json')) {
+  // Network-first for words.json, videos.json, and subtitle files so updates always arrive fresh!
+  if (
+    event.request.url.includes('words.json') ||
+    event.request.url.includes('videos.json') ||
+    event.request.url.includes('/subs/')
+  ) {
     event.respondWith(
       fetch(event.request)
         .then((res) => {

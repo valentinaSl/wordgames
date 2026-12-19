@@ -77,7 +77,8 @@ export function mergeStates(localState, cloudState) {
       .filter((v, i, arr) => arr.findIndex((x) => x.text === v.text && x.date === v.date) === i)
       .slice(-20),
     customWords: [...(cloudState.customWords || []), ...(localState.customWords || [])]
-      .filter((v, i, arr) => v && v.en && arr.findIndex((x) => x && x.en && x.en.toLowerCase() === v.en.toLowerCase()) === i)
+      .filter((v, i, arr) => v && v.en && arr.findIndex((x) => x && x.en && x.en.toLowerCase() === v.en.toLowerCase()) === i),
+    watchedVideos: [...new Set([...(localState.watchedVideos || []), ...(cloudState.watchedVideos || [])])]
   };
 
   // Merge wordProgress: keep the entry with more reviews / newer lastSeen

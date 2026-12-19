@@ -52,7 +52,8 @@ export function defaultState() {
     gameStats: {},
     unlockedArt: [],
     wishes: [],
-    customWords: []
+    customWords: [],
+    watchedVideos: []
   };
 }
 
@@ -74,7 +75,8 @@ export function loadState() {
       gameStats: parsed.gameStats || {},
       unlockedArt: Array.isArray(parsed.unlockedArt) ? parsed.unlockedArt : [],
       wishes: Array.isArray(parsed.wishes) ? parsed.wishes : [],
-      customWords: Array.isArray(parsed.customWords) ? parsed.customWords : []
+      customWords: Array.isArray(parsed.customWords) ? parsed.customWords : [],
+      watchedVideos: Array.isArray(parsed.watchedVideos) ? parsed.watchedVideos : []
     };
     return merged;
   } catch (_) {
