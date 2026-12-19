@@ -2495,3 +2495,140 @@ button, input, textarea {
 .vp-tr-text .sub-punct {
   font-size: 13px;
 }
+
+
+/* v17: Idiom/Phrase Expander & Single-Sentence Russian Translation Controls */
+.vp-sub-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.vp-pill-tr-btn {
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 13px;
+  height: 26px;
+  min-width: 28px;
+  padding: 0 5px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vp-pill-tr-btn.active {
+  background: rgba(247, 199, 103, 0.32);
+  border-color: #F7C767;
+}
+
+.vp-idiom-chip {
+  width: 100%;
+  text-align: left;
+  border: 1.5px solid var(--gold);
+  background: var(--gold-soft);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 7px 10px;
+  border-radius: 11px;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+
+.vp-idiom-chip:active {
+  transform: scale(0.98);
+}
+
+.vp-phrase-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.vp-phrase-btn {
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.vp-phrase-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.vp-phrase-btn:not(:disabled):hover {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+}
+
+.vp-wc-tr-sent-btn {
+  margin-top: 5px;
+  border: 1px dashed var(--lav);
+  background: var(--lav-soft);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.vp-wc-ctx-ru {
+  margin-top: 5px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--surface-lav);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.vp-tr-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.vp-tr-ru {
+  margin-top: 4px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  background: var(--surface-lav);
+  color: var(--accent-dark);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.vp-tr-one-btn {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  border-radius: 8px;
+  height: 28px;
+  min-width: 30px;
+  padding: 0 5px;
+  font-size: 12.5px;
+  cursor: pointer;
+  margin-top: 1px;
+}
+
+.vp-tr-one-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}

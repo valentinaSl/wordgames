@@ -26,11 +26,144 @@ let currentSpeed = 1;
 let wasPlayingBeforePopup = false;
 let lineTranslationCache = new Map();
 let wordLookupCache = new Map();
-let activeWordState = null; // { word, rawToken, sentence, loading, draft, ru, error, saved }
+let activeWordState = null; // { word, words, startIdx, endIdx, origIdx, detectedPhrase, sentence, sentenceRu, sentenceRuLoading, loading, draft, ru, saved }
 let showTranscript = true;
 let showLineTranslation = false;
+let activeTranscriptTrIdx = -1; // Strictly ONLY 1 transcript sentence can show Russian at a time
 let isPseudoFullscreen = false;
 let fsChangeHandler = null;
+
+// Curated idioms, phrasal verbs & compound expressions (supports inflected verb stems too!)
+const COMPOUND_PHRASES = [
+  'all of a sudden', 'as soon as', 'believe it or not', 'break a leg', 'by the way',
+  'first of all', 'for a while', 'from now on', 'get rid of', 'hang in there',
+  'in a hurry', 'in front of', 'in the middle', 'just in case', 'long story short',
+  'look forward to', 'make up my mind', 'make up your mind', 'more or less',
+  'once in a while', 'out of nowhere', 'out of order', 'piece of cake',
+  'sooner or later', 'under the weather', 'wait a second', 'wait a minute',
+  'a lot of', 'after all', 'all right', 'as well', 'at all', 'at first', 'at last',
+  'at least', 'at once', 'brand new', 'by accident', 'by myself', 'by yourself',
+  'by himself', 'by herself', 'each other', 'even though', 'every single',
+  'excuse me', 'fair enough', 'for real', 'for sure', 'good luck', 'have fun',
+  'have to', 'how about', 'how come', 'in charge', 'in fact', 'in time',
+  'in trouble', 'inside out', 'just kidding', 'kind of', 'let go', 'make sense',
+  'make sure', 'my bad', 'never ever', 'never mind', 'no matter', 'no problem',
+  'no way', 'not really', 'of course', 'on purpose', 'on time', 'one another',
+  'over there', 'pay attention', 'pretty much', 'right now', 'so far', 'sort of',
+  'take a look', 'take care', 'upside down', 'up to you', 'used to', 'what about',
+  'what if', 'going to', 'want to', 'need to', 'supposed to', 'able to',
+  'blow up', 'break down', 'break up', 'bring up', 'calm down', 'carry on',
+  'catch up', 'check in', 'check out', 'cheer up', 'clean up', 'come across',
+  'come back', 'come in', 'come on', 'come out', 'come over', 'come up',
+  'count on', 'cut off', 'deal with', 'dress up', 'drop off', 'end up',
+  'fall apart', 'fall asleep', 'fall down', 'fall off', 'feel like', 'figure out',
+  'fill out', 'find out', 'get along', 'get away', 'get back', 'get in',
+  'get off', 'get on', 'get out', 'get over', 'get up', 'give in', 'give up',
+  'go ahead', 'go away', 'go back', 'go on', 'go out', 'go through', 'grow up',
+  'hang on', 'hang out', 'hang up', 'hold on', 'hold up', 'hurry up', 'keep on',
+  'keep up', 'knock out', 'let down', 'let in', 'lie down', 'look after',
+  'look around', 'look at', 'look for', 'look out', 'look up', 'make up',
+  'mess up', 'move on', 'pass out', 'pay off', 'pick up', 'point out',
+  'pull over', 'put away', 'put down', 'put off', 'put on', 'put out',
+  'run away', 'run into', 'run out', 'set up', 'show off', 'show up', 'shut down',
+  'shut up', 'sit down', 'slow down', 'speak up', 'stand up', 'stay up',
+  'take off', 'take out', 'take over', 'think about', 'throw away', 'try on',
+  'try out', 'turn around', 'turn down', 'turn into', 'turn off', 'turn on',
+  'turn out', 'turn up', 'wake up', 'watch out', 'work out', 'write down'
+];
+
+const IRREGULAR_STEM = {
+  blew: 'blow', blown: 'blow', blowing: 'blow', blows: 'blow',
+  broke: 'break', broken: 'break', breaking: 'break', breaks: 'break',
+  brought: 'bring', bringing: 'bring', brings: 'bring',
+  calmed: 'calm', calming: 'calm', calms: 'calm',
+  carried: 'carry', carrying: 'carry', carries: 'carry',
+  caught: 'catch', catching: 'catch', catches: 'catch',
+  checked: 'check', checking: 'check', checks: 'check',
+  cheered: 'cheer', cheering: 'cheer', cheers: 'cheer',
+  cleaned: 'clean', cleaning: 'clean', cleans: 'clean',
+  came: 'come', coming: 'come', comes: 'come',
+  counted: 'count', counting: 'count', counts: 'count',
+  cutting: 'cut', cuts: 'cut',
+  dealt: 'deal', dealing: 'deal', deals: 'deal',
+  dressed: 'dress', dressing: 'dress', dresses: 'dress',
+  dropped: 'drop', dropping: 'drop', drops: 'drop',
+  ended: 'end', ending: 'end', ends: 'end',
+  fell: 'fall', fallen: 'fall', falling: 'fall', falls: 'fall',
+  felt: 'feel', feeling: 'feel', feels: 'feel',
+  figured: 'figure', figuring: 'figure', figures: 'figure',
+  filled: 'fill', filling: 'fill', fills: 'fill',
+  found: 'find', finding: 'find', finds: 'find',
+  got: 'get', gotten: 'get', getting: 'get', gets: 'get',
+  gave: 'give', given: 'give', giving: 'give', gives: 'give',
+  went: 'go', gone: 'go', going: 'go', goes: 'go',
+  grew: 'grow', grown: 'grow', growing: 'grow', grows: 'grow',
+  hung: 'hang', hanging: 'hang', hangs: 'hang',
+  held: 'hold', holding: 'hold', holds: 'hold',
+  hurried: 'hurry', hurrying: 'hurry', hurries: 'hurry',
+  kept: 'keep', keeping: 'keep', keeps: 'keep',
+  knocked: 'knock', knocking: 'knock', knocks: 'knock',
+  letting: 'let', lets: 'let',
+  lay: 'lie', lying: 'lie', lies: 'lie',
+  looked: 'look', looking: 'look', looks: 'look',
+  made: 'make', making: 'make', makes: 'make',
+  messed: 'mess', messing: 'mess', messes: 'mess',
+  moved: 'move', moving: 'move', moves: 'move',
+  passed: 'pass', passing: 'pass', passes: 'pass',
+  paid: 'pay', paying: 'pay', pays: 'pay',
+  picked: 'pick', picking: 'pick', picks: 'pick',
+  pointed: 'point', pointing: 'point', points: 'point',
+  pulled: 'pull', pulling: 'pull', pulls: 'pull',
+  putting: 'put', puts: 'put',
+  ran: 'run', running: 'run', runs: 'run',
+  setting: 'set', sets: 'set',
+  showed: 'show', shown: 'show', showing: 'show', shows: 'show',
+  shutting: 'shut', shuts: 'shut',
+  sat: 'sit', sitting: 'sit', sits: 'sit',
+  slowed: 'slow', slowing: 'slow', slows: 'slow',
+  spoke: 'speak', spoken: 'speak', speaking: 'speak', speaks: 'speak',
+  stood: 'stand', standing: 'stand', stands: 'stand',
+  stayed: 'stay', staying: 'stay', stays: 'stay',
+  took: 'take', taken: 'take', taking: 'take', takes: 'take',
+  thought: 'think', thinking: 'think', thinks: 'think',
+  threw: 'throw', thrown: 'throw', throwing: 'throw', throws: 'throw',
+  tried: 'try', trying: 'try', tries: 'try',
+  turned: 'turn', turning: 'turn', turns: 'turn',
+  woke: 'wake', woken: 'wake', waking: 'wake', wakes: 'wake',
+  watched: 'watch', watching: 'watch', watches: 'watch',
+  worked: 'work', working: 'work', works: 'work',
+  wrote: 'write', written: 'write', writing: 'write', writes: 'write',
+  had: 'have', has: 'have', having: 'have'
+};
+
+const COMPOUND_SET = new Set(COMPOUND_PHRASES);
+
+function normalizeStem(w) {
+  const low = String(w || '').toLowerCase();
+  return IRREGULAR_STEM[low] || low;
+}
+
+function detectCompoundPhrase(words, tapIdx) {
+  if (!Array.isArray(words) || tapIdx < 0 || tapIdx >= words.length) return null;
+  // Prefer longest matching phrase (up to 4 words) containing tapIdx
+  for (let len = 4; len >= 2; len--) {
+    const minStart = Math.max(0, tapIdx - len + 1);
+    const maxStart = Math.min(tapIdx, words.length - len);
+    for (let s = minStart; s <= maxStart; s++) {
+      const slice = words.slice(s, s + len);
+      const rawJoined = slice.map((w) => w.toLowerCase()).join(' ');
+      if (COMPOUND_SET.has(rawJoined)) {
+        return { startIdx: s, endIdx: s + len - 1, text: slice.join(' ') };
+      }
+      // Also match inflected verb stem + remaining words (e.g. "figured out" -> "figure out")
+      const stemJoined = [normalizeStem(slice[0]), ...slice.slice(1).map((w) => w.toLowerCase())].join(' ');
+      if (COMPOUND_SET.has(stemJoined)) {
+        return { startIdx: s, endIdx: s + len - 1, text: slice.join(' ') };
+      }
+    }
+  }
+  return null;
+}
 
 function esc(str) {
   return String(str ?? '')
@@ -47,23 +180,41 @@ function formatTime(sec) {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
+// Token regex supports contractions (don't) and hyphenated compounds (itty-bitty, grown-up)
+const WORD_TOKEN_RE = /([A-Za-z]+(?:[-'’][A-Za-z]+)*)/g;
+const IS_WORD_RE = /^[A-Za-z]+(?:[-'’][A-Za-z]+)*$/;
+
 function cleanWordToken(tok) {
   return String(tok || '')
-    .replace(/^[^a-zA-Z']+/, '')
-    .replace(/[^a-zA-Z']+$/, '')
-    .replace(/^'+|'+$/g, '');
+    .replace(/’/g, "'")
+    .replace(/^[^a-zA-Z]+/, '')
+    .replace(/[^a-zA-Z]+$/, '');
 }
 
-// Split subtitle line into clickable word chunks & non-word separators
+function extractSentenceWords(text) {
+  const words = [];
+  const parts = String(text || '').split(WORD_TOKEN_RE);
+  for (const part of parts) {
+    if (part && IS_WORD_RE.test(part)) {
+      words.push(part.replace(/’/g, "'"));
+    }
+  }
+  return words;
+}
+
+// Split subtitle line into clickable word chunks with exact word index for idiom/phrase expansion
 function tokenizeLine(text, knownWordSet) {
-  const parts = String(text || '').split(/([A-Za-z]+(?:['’][A-Za-z]+)*)/g);
+  const parts = String(text || '').split(WORD_TOKEN_RE);
+  let wIdx = 0;
   return parts
     .map((part) => {
       if (!part) return '';
-      if (/^[A-Za-z]+(?:['’][A-Za-z]+)*$/.test(part)) {
-        const norm = part.replace(/’/g, "'").toLowerCase();
+      if (IS_WORD_RE.test(part)) {
+        const clean = part.replace(/’/g, "'");
+        const norm = clean.toLowerCase();
         const isKnown = knownWordSet.has(norm);
-        return `<button type="button" class="sub-word ${isKnown ? 'sub-word-known' : ''}" data-sub-word="${esc(part.replace(/’/g, "'"))}">${esc(part)}</button>`;
+        const idx = wIdx++;
+        return `<button type="button" class="sub-word ${isKnown ? 'sub-word-known' : ''}" data-sub-word="${esc(clean)}" data-word-idx="${idx}">${esc(part)}</button>`;
       }
       return `<span class="sub-punct">${esc(part)}</span>`;
     })
@@ -263,6 +414,7 @@ function cleanupPlayer() {
   currentCueIdx = -1;
   activeWordState = null;
   showLineTranslation = false;
+  activeTranscriptTrIdx = -1;
   wasPlayingBeforePopup = false;
 }
 
@@ -325,7 +477,10 @@ async function openVideoPlayer(video, deps) {
           <!-- Clickable English Subtitles DIRECTLY OVER THE VIDEO -->
           <div class="vp-overlay-subs" id="vp-overlay-subs">
             <div class="vp-sub-pill hidden" id="vp-sub-pill">
-              <div class="vp-sub-line" id="vp-sub-line"></div>
+              <div class="vp-sub-top-row">
+                <div class="vp-sub-line" id="vp-sub-line"></div>
+                <button type="button" class="vp-pill-tr-btn" id="vp-pill-tr" title="Перевести эту фразу (только 1 предложение)">🇷🇺</button>
+              </div>
               <div class="vp-sub-ru hidden" id="vp-sub-ru"></div>
             </div>
           </div>
@@ -352,7 +507,7 @@ async function openVideoPlayer(video, deps) {
 
       <div class="vp-actions-row">
         <button type="button" class="btn btn-primary btn-sm" id="vp-fs-wide" style="flex:1;">⛶ На весь экран</button>
-        <button type="button" class="btn btn-soft btn-sm" id="vp-tr-line" style="flex:1;">🇷🇺 Перевести фразу</button>
+        <button type="button" class="btn btn-soft btn-sm" id="vp-tr-line" style="flex:1;">🇷🇺 Перевести эту фразу</button>
         <button type="button" class="btn btn-outline btn-sm" id="vp-toggle-script">📜 Текст</button>
       </div>
 
@@ -499,10 +654,12 @@ async function openVideoPlayer(video, deps) {
       const cue = currentCues[idx];
       $subPill.classList.remove('hidden');
       $subLine.innerHTML = tokenizeLine(cue.t, known);
+      // Strictly auto-hide Russian on every new line (never persistent Russian subtitles!)
       showLineTranslation = false;
       $subRu.classList.add('hidden');
       $subRu.textContent = '';
-      $trLineBtn.textContent = '🇷🇺 Перевести фразу';
+      $trLineBtn.textContent = '🇷🇺 Перевести эту фразу';
+      overlay.querySelector('#vp-pill-tr')?.classList.remove('active');
     } else {
       $subLine.innerHTML = '';
       $subPill.classList.add('hidden');
@@ -533,12 +690,20 @@ async function openVideoPlayer(video, deps) {
       return;
     }
     $transcriptList.innerHTML = currentCues
-      .map((c, idx) => `
-        <div class="vp-tr-row ${idx === currentCueIdx ? 'active' : ''}" data-cue-idx="${idx}">
-          <button type="button" class="vp-tr-time" data-seek-idx="${idx}" title="Перемотать сюда">${formatTime(c.s)}</button>
-          <div class="vp-tr-text">${tokenizeLine(c.t, known)}</div>
-        </div>
-      `)
+      .map((c, idx) => {
+        const showThisRu = idx === activeTranscriptTrIdx;
+        const cachedRu = showThisRu ? (lineTranslationCache.get(c.t) || '⏳ Переводим...') : '';
+        return `
+          <div class="vp-tr-row ${idx === currentCueIdx ? 'active' : ''}" data-cue-idx="${idx}">
+            <button type="button" class="vp-tr-time" data-seek-idx="${idx}" title="Перемотать сюда">${formatTime(c.s)}</button>
+            <div class="vp-tr-body">
+              <div class="vp-tr-text">${tokenizeLine(c.t, known)}</div>
+              ${showThisRu ? `<div class="vp-tr-ru" data-tr-ru-idx="${idx}">${esc(cachedRu)}</div>` : ''}
+            </div>
+            <button type="button" class="vp-tr-one-btn ${showThisRu ? 'active' : ''}" data-tr-cue="${idx}" title="Перевести только это предложение">🇷🇺</button>
+          </div>
+        `;
+      })
       .join('');
   }
 
@@ -553,27 +718,56 @@ async function openVideoPlayer(video, deps) {
     const alreadyInDict = ws.saved || known.has(ws.word.toLowerCase());
     const draft = ws.draft;
     const imgUrl = draft?.image || null;
+    const words = ws.words || [];
+    const canExpandLeft = ws.startIdx > 0 && (ws.endIdx - ws.startIdx + 1) < 6;
+    const canExpandRight = ws.endIdx >= 0 && ws.endIdx < words.length - 1 && (ws.endIdx - ws.startIdx + 1) < 6;
+    const isExpanded = ws.endIdx > ws.startIdx;
+    const showIdiomChip = ws.detectedPhrase && (ws.startIdx !== ws.detectedPhrase.startIdx || ws.endIdx !== ws.detectedPhrase.endIdx);
 
     $wordCard.classList.remove('hidden');
     $wordCard.innerHTML = `
       <div class="vp-wc-top">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;">
           <span class="vp-wc-en">${esc(ws.word)}</span>
-          ${draft?.phonetic ? `<span class="muted" style="font-size:12.5px;">${esc(draft.phonetic)}</span>` : ''}
-          <button type="button" class="icon-btn" id="vp-wc-say" title="Озвучить слово">🔊</button>
+          ${isExpanded ? `<span class="mastery-badge m-learn">фраза</span>` : ''}
+          ${draft?.phonetic ? `<span class="muted" style="font-size:12px;">${esc(draft.phonetic)}</span>` : ''}
+          <button type="button" class="icon-btn" id="vp-wc-say" title="Озвучить">🔊</button>
         </div>
         <button type="button" class="icon-btn" id="vp-wc-close" title="Закрыть и продолжить видео">✕</button>
       </div>
 
+      ${showIdiomChip ? `
+        <button type="button" class="vp-idiom-chip" id="vp-wc-idiom">
+          💡 Фраза целиком: <b>«${esc(ws.detectedPhrase.text)}»</b> → перевести вместе
+        </button>
+      ` : ''}
+
+      ${words.length > 1 ? `
+        <div class="vp-phrase-bar">
+          <button type="button" class="vp-phrase-btn" id="vp-exp-left" ${canExpandLeft ? '' : 'disabled'} title="Захватить слово слева">← + слово</button>
+          <button type="button" class="vp-phrase-btn" id="vp-exp-right" ${canExpandRight ? '' : 'disabled'} title="Захватить слово справа">+ слово →</button>
+          ${isExpanded ? `<button type="button" class="vp-phrase-btn" id="vp-exp-reset" title="Вернуть 1 слово">↺ 1 слово</button>` : ''}
+        </div>
+      ` : ''}
+
       ${ws.loading ? `
-        <div class="vp-wc-loading">⏳ Ищем перевод и карточку...</div>
+        <div class="vp-wc-loading">⏳ Ищем перевод...</div>
       ` : `
         <div class="vp-wc-mid">
-          ${imgUrl ? `<img class="vp-wc-img" src="${esc(imgUrl)}" alt="" />` : `<div class="vp-wc-emoji">${esc(draft?.emoji || '✨')}</div>`}
+          ${imgUrl ? `<img class="vp-wc-img" src="${esc(imgUrl)}" alt="" />` : `<div class="vp-wc-emoji">${esc(draft?.emoji || (isExpanded ? '💬' : '✨'))}</div>`}
           <div style="flex:1;min-width:0;">
-            <label style="font-size:11px;font-weight:800;color:var(--text-muted);display:block;margin-bottom:3px;">Перевод на русский (можно поправить):</label>
+            <label style="font-size:11px;font-weight:800;color:var(--text-muted);display:block;margin-bottom:3px;">Перевод ${isExpanded ? 'фразы' : 'слова'} (можно поправить):</label>
             <input id="vp-wc-ru" type="text" class="text-input" value="${esc(ws.ru || '')}" placeholder="Впиши перевод..." style="padding:7px 10px;font-size:14px;font-weight:800;" />
-            ${ws.sentence ? `<div class="vp-wc-ctx">«${esc(ws.sentence)}»</div>` : ''}
+            ${ws.sentence ? `
+              <div class="vp-wc-ctx">«${esc(ws.sentence)}»</div>
+              ${ws.sentenceRu ? `
+                <div class="vp-wc-ctx-ru">🇷🇺 ${esc(ws.sentenceRu)}</div>
+              ` : `
+                <button type="button" class="vp-wc-tr-sent-btn" id="vp-wc-tr-sent" ${ws.sentenceRuLoading ? 'disabled' : ''}>
+                  ${ws.sentenceRuLoading ? '⏳ Переводим предложение...' : '🇷🇺 Перевести всё предложение'}
+                </button>
+              `}
+            ` : ''}
           </div>
         </div>
 
@@ -589,7 +783,50 @@ async function openVideoPlayer(video, deps) {
     `;
 
     $wordCard.querySelector('#vp-wc-say')?.addEventListener('click', () => {
-      speakWord(draft || ws.word, 0.92, true);
+      if (ws.word.includes(' ')) speakSentence(ws.word, 0.9, true);
+      else speakWord(draft || ws.word, 0.92, true);
+    });
+
+    $wordCard.querySelector('#vp-wc-idiom')?.addEventListener('click', () => {
+      if (!ws.detectedPhrase) return;
+      sfx.click();
+      selectWordRange(ws.words, ws.detectedPhrase.startIdx, ws.detectedPhrase.endIdx, ws.origIdx, ws.sentence, ws.detectedPhrase);
+    });
+
+    $wordCard.querySelector('#vp-exp-left')?.addEventListener('click', () => {
+      if (!canExpandLeft) return;
+      sfx.click();
+      selectWordRange(ws.words, ws.startIdx - 1, ws.endIdx, ws.origIdx, ws.sentence, ws.detectedPhrase);
+    });
+
+    $wordCard.querySelector('#vp-exp-right')?.addEventListener('click', () => {
+      if (!canExpandRight) return;
+      sfx.click();
+      selectWordRange(ws.words, ws.startIdx, ws.endIdx + 1, ws.origIdx, ws.sentence, ws.detectedPhrase);
+    });
+
+    $wordCard.querySelector('#vp-exp-reset')?.addEventListener('click', () => {
+      sfx.click();
+      selectWordRange(ws.words, ws.origIdx, ws.origIdx, ws.origIdx, ws.sentence, ws.detectedPhrase);
+    });
+
+    $wordCard.querySelector('#vp-wc-tr-sent')?.addEventListener('click', async () => {
+      if (!ws.sentence) return;
+      sfx.click();
+      if (lineTranslationCache.has(ws.sentence)) {
+        ws.sentenceRu = lineTranslationCache.get(ws.sentence);
+        renderWordCard();
+        return;
+      }
+      ws.sentenceRuLoading = true;
+      renderWordCard();
+      const ru = await deps.translateText(ws.sentence, 'en', 'ru');
+      if (ru) lineTranslationCache.set(ws.sentence, ru);
+      if (activeWordState === ws) {
+        ws.sentenceRuLoading = false;
+        ws.sentenceRu = ru || 'Не удалось перевести предложение';
+        renderWordCard();
+      }
     });
 
     const closeAndResume = () => {
@@ -621,7 +858,7 @@ async function openVideoPlayer(video, deps) {
         example: ws.sentence || draft?.example || '',
         audio: draft?.audio || null,
         image: draft?.image || null,
-        emoji: draft?.emoji || '🎬',
+        emoji: draft?.emoji || (isExpanded ? '💬' : '🎬'),
         sourceVideo: `${video.showName}: ${video.title}`
       });
       if (added) {
@@ -633,72 +870,130 @@ async function openVideoPlayer(video, deps) {
     });
   }
 
-  async function handleWordTap(rawWord, sentenceText) {
-    const clean = cleanWordToken(rawWord);
-    if (!clean) return;
-    sfx.click();
-    pauseVideoForWord();
-
-    const key = clean.toLowerCase();
+  async function selectWordRange(words, startIdx, endIdx, origIdx, sentenceText, detectedPhrase = null) {
+    const phrase = words.slice(startIdx, endIdx + 1).join(' ').trim();
+    if (!phrase) return;
+    const key = phrase.toLowerCase();
+    const isMulti = endIdx > startIdx;
     const existing = deps.getAllWords().find((w) => w.en && w.en.toLowerCase() === key);
+    const prevSentenceRu = activeWordState?.sentence === sentenceText ? (activeWordState.sentenceRu || '') : '';
 
     if (existing) {
       activeWordState = {
         word: existing.en,
+        words,
+        startIdx,
+        endIdx,
+        origIdx,
+        detectedPhrase,
         sentence: sentenceText || existing.example || '',
+        sentenceRu: prevSentenceRu,
+        sentenceRuLoading: false,
         loading: false,
         draft: existing,
         ru: existing.ru,
         saved: true
       };
       renderWordCard();
-      speakWord(existing, 0.92, true);
+      if (isMulti) speakSentence(existing.en, 0.9, true);
+      else speakWord(existing, 0.92, true);
       return;
     }
 
     if (wordLookupCache.has(key)) {
       const cached = wordLookupCache.get(key);
       activeWordState = {
-        word: clean.toLowerCase(),
+        word: key,
+        words,
+        startIdx,
+        endIdx,
+        origIdx,
+        detectedPhrase,
         sentence: sentenceText || cached.example || '',
+        sentenceRu: prevSentenceRu,
+        sentenceRuLoading: false,
         loading: false,
         draft: cached,
         ru: cached.ru || '',
         saved: false
       };
       renderWordCard();
-      speakWord(cached, 0.92, true);
+      if (isMulti) speakSentence(key, 0.9, true);
+      else speakWord(cached, 0.92, true);
       return;
     }
 
-    activeWordState = {
-      word: clean.toLowerCase(),
+    const reqState = {
+      word: key,
+      words,
+      startIdx,
+      endIdx,
+      origIdx,
+      detectedPhrase,
       sentence: sentenceText || '',
+      sentenceRu: prevSentenceRu,
+      sentenceRuLoading: false,
       loading: true,
       draft: null,
       ru: '',
       saved: false
     };
+    activeWordState = reqState;
     renderWordCard();
-    speakWord(clean.toLowerCase(), 0.92, true);
+    if (isMulti) speakSentence(key, 0.9, true);
+    else speakWord(key, 0.92, true);
 
     try {
-      const draft = await deps.lookupEnglishWord(clean.toLowerCase());
+      let draft;
+      if (isMulti) {
+        // For idioms & multi-word phrases, translate the whole phrase idiomatically
+        const ruPhrase = await deps.translateText(key, 'en', 'ru');
+        draft = {
+          en: key,
+          ru: ruPhrase ? ruPhrase.charAt(0).toLowerCase() + ruPhrase.slice(1) : '',
+          phonetic: '',
+          example: sentenceText || '',
+          audio: null,
+          image: null,
+          emoji: '💬'
+        };
+      } else {
+        draft = await deps.lookupEnglishWord(key);
+      }
       wordLookupCache.set(key, draft);
-      if (activeWordState && activeWordState.word.toLowerCase() === key) {
-        activeWordState.loading = false;
-        activeWordState.draft = draft;
-        activeWordState.ru = draft.ru || '';
+      if (activeWordState === reqState) {
+        reqState.loading = false;
+        reqState.draft = draft;
+        reqState.ru = draft.ru || '';
         renderWordCard();
       }
     } catch (_) {
-      if (activeWordState && activeWordState.word.toLowerCase() === key) {
-        activeWordState.loading = false;
-        activeWordState.draft = { en: clean.toLowerCase(), ru: '', emoji: '🎬' };
-        activeWordState.ru = '';
+      if (activeWordState === reqState) {
+        reqState.loading = false;
+        reqState.draft = { en: key, ru: '', emoji: isMulti ? '💬' : '🎬' };
+        reqState.ru = '';
         renderWordCard();
       }
     }
+  }
+
+  async function handleWordTap(rawWord, sentenceText, wordIdx = -1) {
+    const clean = cleanWordToken(rawWord);
+    if (!clean) return;
+    sfx.click();
+    pauseVideoForWord();
+
+    const words = extractSentenceWords(sentenceText);
+    let idx = Number.isInteger(wordIdx) && wordIdx >= 0 && wordIdx < words.length ? wordIdx : -1;
+    if (idx < 0) {
+      idx = words.findIndex((w) => w.toLowerCase() === clean.toLowerCase());
+    }
+    if (idx < 0) {
+      words.splice(0, words.length, clean);
+      idx = 0;
+    }
+    const detected = detectCompoundPhrase(words, idx);
+    await selectWordRange(words, idx, idx, idx, sentenceText, detected);
   }
 
   // Click delegation on main live subtitle stage
@@ -706,19 +1001,47 @@ async function openVideoPlayer(video, deps) {
     const btn = e.target.closest('[data-sub-word]');
     if (!btn) return;
     const cue = currentCues[currentCueIdx];
-    handleWordTap(btn.dataset.subWord, cue?.t || '');
+    const wIdx = btn.dataset.wordIdx !== undefined ? Number(btn.dataset.wordIdx) : -1;
+    handleWordTap(btn.dataset.subWord, cue?.t || '', wIdx);
   });
 
-  // Click delegation on full transcript (timestamp = seek, word = pause & translate)
-  $transcriptList.addEventListener('click', (e) => {
+  // Click delegation on full transcript (timestamp = seek, word = pause & translate, 🇷🇺 = translate ONLY this 1 sentence)
+  $transcriptList.addEventListener('click', async (e) => {
+    const trBtn = e.target.closest('[data-tr-cue]');
+    if (trBtn) {
+      const idx = Number(trBtn.dataset.trCue);
+      const cue = currentCues[idx];
+      if (!cue) return;
+      sfx.click();
+      if (activeTranscriptTrIdx === idx) {
+        activeTranscriptTrIdx = -1;
+        renderTranscriptList();
+        return;
+      }
+      // Strictly ONLY 1 sentence translated at a time (closes any previous row!)
+      activeTranscriptTrIdx = idx;
+      renderTranscriptList();
+      if (!lineTranslationCache.has(cue.t)) {
+        const ru = await deps.translateText(cue.t, 'en', 'ru');
+        if (ru) lineTranslationCache.set(cue.t, ru);
+        if (activeTranscriptTrIdx === idx) {
+          const el = $transcriptList.querySelector(`[data-tr-ru-idx="${idx}"]`);
+          if (el) el.textContent = ru || 'Не удалось перевести предложение';
+        }
+      }
+      return;
+    }
+
     const wordBtn = e.target.closest('[data-sub-word]');
     if (wordBtn) {
       const row = wordBtn.closest('[data-cue-idx]');
       const idx = row ? Number(row.dataset.cueIdx) : -1;
       const cue = idx >= 0 ? currentCues[idx] : null;
-      handleWordTap(wordBtn.dataset.subWord, cue?.t || '');
+      const wIdx = wordBtn.dataset.wordIdx !== undefined ? Number(wordBtn.dataset.wordIdx) : -1;
+      handleWordTap(wordBtn.dataset.subWord, cue?.t || '', wIdx);
       return;
     }
+
     const seekBtn = e.target.closest('[data-seek-idx]');
     if (seekBtn) {
       const idx = Number(seekBtn.dataset.seekIdx);
@@ -803,14 +1126,17 @@ async function openVideoPlayer(video, deps) {
       return;
     }
     sfx.click();
+    const $pillTr = overlay.querySelector('#vp-pill-tr');
     if (showLineTranslation) {
       showLineTranslation = false;
       $subRu.classList.add('hidden');
-      $trLineBtn.textContent = '🇷🇺 Перевести фразу';
+      $trLineBtn.textContent = '🇷🇺 Перевести эту фразу';
+      $pillTr?.classList.remove('active');
       return;
     }
     showLineTranslation = true;
     $trLineBtn.textContent = '🙈 Скрыть перевод';
+    $pillTr?.classList.add('active');
     $subRu.classList.remove('hidden');
     if (lineTranslationCache.has(cue.t)) {
       $subRu.textContent = lineTranslationCache.get(cue.t);
@@ -827,6 +1153,10 @@ async function openVideoPlayer(video, deps) {
 
   $trLineBtn.addEventListener('click', toggleLineTranslation);
   overlay.querySelector('#vp-fs-tr').addEventListener('click', toggleLineTranslation);
+  overlay.querySelector('#vp-pill-tr').addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleLineTranslation();
+  });
 
   overlay.querySelector('#vp-toggle-script').addEventListener('click', () => {
     sfx.click();
