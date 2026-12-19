@@ -45,8 +45,9 @@ export function generateTypos(wordStr) {
 
 // Auto-generate an 8x8 (or 9x9) Filword grid placing words horizontally & vertically
 export function buildFilwordGrid(words) {
+  // Clean leading "to " for letter-grid games so verbs saved as "to befriend" play as "BEFRIEND"
   const clean = words
-    .map((w) => ({ ...w, letters: w.en.toUpperCase().replace(/[^A-Z]/g, '') }))
+    .map((w) => ({ ...w, letters: w.en.replace(/^to\s+/i, '').toUpperCase().replace(/[^A-Z]/g, '') }))
     .filter((w) => w.letters.length >= 3 && w.letters.length <= 8);
   const maxLen = Math.max(7, ...clean.map((w) => w.letters.length));
   const size = Math.min(9, Math.max(8, maxLen));
@@ -96,7 +97,7 @@ export function buildFilwordGrid(words) {
 // Auto-generate a compact intersecting Mini-Crossword (picks best of 15 layouts, max 9x9)
 export function buildMiniCrossword(words) {
   const pool = words
-    .map((w) => ({ ...w, letters: w.en.toUpperCase().replace(/[^A-Z]/g, '') }))
+    .map((w) => ({ ...w, letters: w.en.replace(/^to\s+/i, '').toUpperCase().replace(/[^A-Z]/g, '') }))
     .filter((w) => w.letters.length >= 4 && w.letters.length <= 8);
 
   if (!pool.length) return { rows: 5, cols: 5, grid: [], entries: [] };

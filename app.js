@@ -5,7 +5,7 @@ import {
   loadState, saveState, recordWordOutcome, finishGameSession, touchStudyStreak,
   todayKey, dateOffsetKey, getStreakStatus, hasWeeklyFreezeAvailable, toggleFavoriteGame
 } from './store.js';
-import { loadVideosCatalog, renderVideosTab, closeVideoPlayer } from './videos.js?v=18';
+import { loadVideosCatalog, renderVideosTab, closeVideoPlayer } from './videos.js?v=19';
 import { getMasteryLevel, isWordDue, selectPracticeWords, formatNextReview } from './srs.js';
 import { renderWordCardVisual } from './art.js';
 import { sfx, speakWord, speakSentence, setMuted, isMuted } from './audio.js';
@@ -1387,7 +1387,8 @@ function addWordFromVideo({ en, ru, phonetic = '', example = '', audio = null, i
   const cleanEn = String(en || '').trim();
   const cleanRu = String(ru || '').trim();
   if (!cleanEn || !cleanRu) return false;
-  if (allWords.some((w) => w.en && w.en.toLowerCase() === cleanEn.toLowerCase())) {
+  const bareNew = cleanEn.toLowerCase().replace(/^to\s+/, '');
+  if (allWords.some((w) => w.en && (w.en.toLowerCase() === cleanEn.toLowerCase() || w.en.toLowerCase().replace(/^to\s+/, '') === bareNew))) {
     toast(`Слово «${cleanEn}» уже есть в словаре!`);
     return false;
   }

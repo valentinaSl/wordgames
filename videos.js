@@ -26,7 +26,8 @@ let currentSpeed = 1;
 let wasPlayingBeforePopup = false;
 let lineTranslationCache = new Map();
 let wordLookupCache = new Map();
-let activeWordState = null; // { word, words, startIdx, endIdx, origIdx, detectedPhrase, sentence, sentenceRu, sentenceRuLoading, loading, draft, ru, saved }
+let lemmaCache = new Map();
+let activeWordState = null; // { word, surfaceWord, lemmaForm, useBaseForm, words, startIdx, endIdx, origIdx, detectedPhrase, sentence, sentenceRu, sentenceRuLoading, loading, draft, ru, saved }
 let showTranscript = true;
 let showLineTranslation = false;
 let activeTranscriptTrIdx = -1; // Strictly ONLY 1 transcript sentence can show Russian at a time
@@ -138,9 +139,210 @@ const IRREGULAR_STEM = {
 
 const COMPOUND_SET = new Set(COMPOUND_PHRASES);
 
+// Irregular verb forms -> base infinitive
+const IRREGULAR_VERBS = {
+  am: 'be', is: 'be', are: 'be', was: 'be', were: 'be', been: 'be', being: 'be',
+  arose: 'arise', arisen: 'arise', awoke: 'awake', awoken: 'awake',
+  bore: 'bear', born: 'bear', borne: 'bear', beat: 'beat', beaten: 'beat',
+  became: 'become', began: 'begin', begun: 'begin', bent: 'bend',
+  bit: 'bite', bitten: 'bite', bled: 'bleed', blew: 'blow', blown: 'blow',
+  broke: 'break', broken: 'break', brought: 'bring', built: 'build',
+  burnt: 'burn', bought: 'buy', caught: 'catch', chose: 'choose', chosen: 'choose',
+  came: 'come', crept: 'creep', dealt: 'deal', dug: 'dig', did: 'do', done: 'do', does: 'do',
+  drew: 'draw', drawn: 'draw', dreamt: 'dream', drank: 'drink', drunk: 'drink',
+  drove: 'drive', driven: 'drive', ate: 'eat', eaten: 'eat',
+  fell: 'fall', fallen: 'fall', fed: 'feed', felt: 'feel', fought: 'fight',
+  found: 'find', fled: 'flee', flew: 'fly', flown: 'fly',
+  forbade: 'forbid', forbidden: 'forbid', forgot: 'forget', forgotten: 'forget',
+  forgave: 'forgive', forgiven: 'forgive', froze: 'freeze', frozen: 'freeze',
+  got: 'get', gotten: 'get', gave: 'give', given: 'give', went: 'go', gone: 'go', goes: 'go',
+  grew: 'grow', grown: 'grow', hung: 'hang', had: 'have', has: 'have', having: 'have',
+  heard: 'hear', hid: 'hide', hidden: 'hide', held: 'hold',
+  kept: 'keep', knelt: 'kneel', knew: 'know', known: 'know',
+  laid: 'lay', led: 'lead', leant: 'lean', leapt: 'leap', learnt: 'learn',
+  left: 'leave', lent: 'lend', lay: 'lie', lain: 'lie', lying: 'lie',
+  lit: 'light', lost: 'lose', made: 'make', meant: 'mean', met: 'meet',
+  paid: 'pay', rode: 'ride', ridden: 'ride', rang: 'ring', rung: 'ring',
+  rose: 'rise', risen: 'rise', ran: 'run', running: 'run',
+  said: 'say', saw: 'see', seen: 'see', sought: 'seek', sold: 'sell', sent: 'send',
+  shook: 'shake', shaken: 'shake', shone: 'shine', shot: 'shoot',
+  showed: 'show', shown: 'show', shrank: 'shrink', shrunk: 'shrink',
+  sang: 'sing', sung: 'sing', sank: 'sink', sunk: 'sink',
+  sat: 'sit', sitting: 'sit', slept: 'sleep', slid: 'slide',
+  spoke: 'speak', spoken: 'speak', spent: 'spend', spun: 'spin',
+  spat: 'spit', spoilt: 'spoil', sprang: 'spring', sprung: 'spring',
+  stood: 'stand', stole: 'steal', stolen: 'steal', stuck: 'stick', stung: 'sting',
+  stank: 'stink', stunk: 'stink', struck: 'strike', swore: 'swear', sworn: 'swear',
+  swept: 'sweep', swam: 'swim', swum: 'swim', swung: 'swing',
+  took: 'take', taken: 'take', taught: 'teach', tore: 'tear', torn: 'tear',
+  told: 'tell', thought: 'think', threw: 'throw', thrown: 'throw',
+  understood: 'understand', woke: 'wake', woken: 'wake',
+  wore: 'wear', worn: 'wear', wept: 'weep', won: 'win', winning: 'win',
+  wound: 'wind', wrote: 'write', written: 'write'
+};
+
+// Irregular nouns & comparative/superlative adjectives -> dictionary base form
+const IRREGULAR_NON_VERBS = {
+  children: 'child', men: 'man', women: 'woman', people: 'person',
+  feet: 'foot', teeth: 'tooth', geese: 'goose', mice: 'mouse',
+  oxen: 'ox', dice: 'die', leaves: 'leaf', knives: 'knife',
+  wives: 'wife', lives: 'life', wolves: 'wolf', thieves: 'thief',
+  shelves: 'shelf', halves: 'half', loaves: 'loaf', calves: 'calf',
+  scarves: 'scarf', elves: 'elf', selves: 'self',
+  better: 'good', best: 'good', worse: 'bad', worst: 'bad',
+  farther: 'far', farthest: 'far', further: 'far', furthest: 'far',
+  elder: 'old', eldest: 'old'
+};
+
+// Common standalone -ed/-ing adjectives & nouns that should NOT be stripped into a verb
+const KEEP_AS_IS_WORDS = new Set([
+  'amazing', 'annoying', 'anything', 'boring', 'bored', 'building', 'clothing',
+  'confused', 'crowded', 'depressed', 'disappointed', 'during', 'embarrassed',
+  'evening', 'everything', 'excited', 'exciting', 'exhausted', 'fascinating',
+  'feeling', 'frightened', 'interesting', 'interested', 'lightning', 'married',
+  'meaning', 'morning', 'nothing', 'painting', 'relaxed', 'relaxing', 'scared',
+  'shocked', 'shopping', 'something', 'stressed', 'surprised', 'surprising',
+  'terrified', 'tired', 'tiring', 'wedding', 'worried', 'wicked', 'naked', 'sacred'
+]);
+
+const PHRASAL_VERBS_HEAD = new Set([
+  'blow', 'break', 'bring', 'calm', 'carry', 'catch', 'check', 'cheer', 'clean',
+  'come', 'count', 'cut', 'deal', 'dress', 'drop', 'end', 'fall', 'feel', 'figure',
+  'fill', 'find', 'get', 'give', 'go', 'grow', 'hang', 'hold', 'hurry', 'keep',
+  'knock', 'let', 'lie', 'look', 'make', 'mess', 'move', 'pass', 'pay', 'pick',
+  'point', 'pull', 'put', 'run', 'set', 'show', 'shut', 'sit', 'slow', 'speak',
+  'stand', 'stay', 'take', 'think', 'throw', 'try', 'turn', 'wake', 'watch', 'work', 'write'
+]);
+
 function normalizeStem(w) {
   const low = String(w || '').toLowerCase();
-  return IRREGULAR_STEM[low] || low;
+  return IRREGULAR_VERBS[low] || IRREGULAR_STEM[low] || low;
+}
+
+// Parse Wiktionary REST API to get exact dictionary lemma (e.g. befriended -> to befriend, creatures -> creature)
+async function resolveSingleWordLemma(rawWord) {
+  const low = String(rawWord || '').trim().toLowerCase();
+  if (!low || low.length < 2) return { display: low, lookup: low, changed: false, isVerb: false };
+  if (lemmaCache.has(low)) return lemmaCache.get(low);
+
+  if (KEEP_AS_IS_WORDS.has(low)) {
+    const res = { display: low, lookup: low, changed: false, isVerb: false };
+    lemmaCache.set(low, res);
+    return res;
+  }
+
+  if (IRREGULAR_VERBS[low]) {
+    const base = IRREGULAR_VERBS[low];
+    const res = { display: `to ${base}`, lookup: base, changed: base !== low, isVerb: true };
+    lemmaCache.set(low, res);
+    return res;
+  }
+
+  if (IRREGULAR_NON_VERBS[low]) {
+    const base = IRREGULAR_NON_VERBS[low];
+    const res = { display: base, lookup: base, changed: base !== low, isVerb: false };
+    lemmaCache.set(low, res);
+    return res;
+  }
+
+  // Only query Wiktionary for words that could be inflected or base verbs
+  const mightBeInflected = /(?:ed|ing|ies|es|s|er|est)$/.test(low) && low.length >= 3;
+  if (mightBeInflected) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 3200);
+      const r = await fetch(`https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(low)}`, {
+        signal: ctrl.signal,
+        headers: { Accept: 'application/json' }
+      }).finally(() => clearTimeout(timer));
+
+      if (r.ok) {
+        const data = await r.json();
+        const enSections = Array.isArray(data?.en) ? data.en : [];
+        let verbBase = null;
+        let nonVerbBase = null;
+        let firstIsVerb = false;
+
+        for (let si = 0; si < enSections.length; si++) {
+          const sec = enSections[si];
+          const pos = (sec.partOfSpeech || '').toLowerCase();
+          const defs = Array.isArray(sec.definitions) ? sec.definitions : [];
+          for (const d of defs.slice(0, 3)) {
+            const plain = String(d.definition || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+            if (pos === 'verb') {
+              const vm = plain.match(/\b(?:simple past|past participle|present participle|gerund|third-person singular|past tense|inflection)[^.;]*?\bof\s+([a-z][a-z'-]*)/i);
+              if (vm && vm[1] && vm[1].toLowerCase() !== low) {
+                verbBase = vm[1].toLowerCase();
+                if (si === 0) firstIsVerb = true;
+                break;
+              }
+            } else if (pos === 'noun') {
+              const nm = plain.match(/\bplural of\s+([a-z][a-z'-]*)/i);
+              if (nm && nm[1] && nm[1].toLowerCase() !== low) {
+                if (!nonVerbBase) nonVerbBase = nm[1].toLowerCase();
+                break;
+              }
+            } else if (pos === 'adjective' || pos === 'adverb') {
+              const am = plain.match(/\b(?:comparative|superlative)\s+(?:form\s+)?of\s+([a-z][a-z'-]*)/i);
+              if (am && am[1] && am[1].toLowerCase() !== low) {
+                if (!nonVerbBase) nonVerbBase = am[1].toLowerCase();
+                break;
+              }
+            }
+          }
+        }
+
+        if (verbBase && (firstIsVerb || !nonVerbBase || /(?:ed|ing)$/.test(low))) {
+          const res = { display: `to ${verbBase}`, lookup: verbBase, changed: true, isVerb: true };
+          lemmaCache.set(low, res);
+          return res;
+        }
+        if (nonVerbBase) {
+          const res = { display: nonVerbBase, lookup: nonVerbBase, changed: true, isVerb: false };
+          lemmaCache.set(low, res);
+          return res;
+        }
+      }
+    } catch (_) {}
+  }
+
+  const res = { display: low, lookup: low, changed: false, isVerb: false };
+  lemmaCache.set(low, res);
+  return res;
+}
+
+// Lemmatize either a single word ("befriended" -> "to befriend") or a phrasal verb ("figured out" -> "to figure out")
+async function resolveWordOrPhraseLemma(phrase) {
+  const clean = String(phrase || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!clean) return { display: '', lookup: '', changed: false, isVerb: false };
+  const parts = clean.split(' ');
+  if (parts.length === 1) {
+    return resolveSingleWordLemma(parts[0]);
+  }
+  // Multi-word phrase: check if first word is an inflected verb of a phrasal verb/idiom
+  const head = parts[0];
+  const rest = parts.slice(1).join(' ');
+  const stem = normalizeStem(head);
+  const fullStemPhrase = `${stem} ${rest}`;
+  if (COMPOUND_SET.has(fullStemPhrase) && PHRASAL_VERBS_HEAD.has(stem)) {
+    return {
+      display: `to ${fullStemPhrase}`,
+      lookup: fullStemPhrase,
+      changed: true,
+      isVerb: true
+    };
+  }
+  const headInfo = await resolveSingleWordLemma(head);
+  if (headInfo.isVerb && headInfo.changed) {
+    const basePhrase = `${headInfo.lookup} ${rest}`;
+    return {
+      display: `to ${basePhrase}`,
+      lookup: basePhrase,
+      changed: true,
+      isVerb: true
+    };
+  }
+  return { display: clean, lookup: clean, changed: false, isVerb: false };
 }
 
 function detectCompoundPhrase(words, tapIdx) {
@@ -383,7 +585,11 @@ export function renderVideosTab($main, deps) {
 function getKnownWordSet(allWords) {
   const s = new Set();
   for (const w of (allWords || [])) {
-    if (w && w.en) s.add(w.en.trim().toLowerCase());
+    if (w && w.en) {
+      const low = w.en.trim().toLowerCase();
+      s.add(low);
+      if (low.startsWith('to ')) s.add(low.slice(3));
+    }
   }
   return s;
 }
@@ -784,7 +990,9 @@ async function openVideoPlayer(video, deps) {
     }
     const ws = activeWordState;
     const known = getKnownWordSet(deps.getAllWords());
-    const alreadyInDict = ws.saved || known.has(ws.word.toLowerCase());
+    const normSave = ws.word.toLowerCase();
+    const normBare = normSave.replace(/^to\s+/, '');
+    const alreadyInDict = ws.saved || known.has(normSave) || known.has(normBare);
     const draft = ws.draft;
     const imgUrl = draft?.image || null;
     const words = ws.words || [];
@@ -792,6 +1000,7 @@ async function openVideoPlayer(video, deps) {
     const canExpandRight = ws.endIdx >= 0 && ws.endIdx < words.length - 1 && (ws.endIdx - ws.startIdx + 1) < 6;
     const isExpanded = ws.endIdx > ws.startIdx;
     const showIdiomChip = ws.detectedPhrase && (ws.startIdx !== ws.detectedPhrase.startIdx || ws.endIdx !== ws.detectedPhrase.endIdx);
+    const hasBaseConversion = ws.lemmaForm && ws.surfaceWord && ws.lemmaForm.toLowerCase() !== ws.surfaceWord.toLowerCase();
 
     $wordCard.classList.remove('hidden');
     $wordCard.innerHTML = `
@@ -799,6 +1008,11 @@ async function openVideoPlayer(video, deps) {
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;">
           <span class="vp-wc-en">${esc(ws.word)}</span>
           ${isExpanded ? `<span class="mastery-badge m-learn">фраза</span>` : ''}
+          ${hasBaseConversion ? `
+            <button type="button" class="vp-lemma-pill" id="vp-wc-toggle-form" title="Нажми, чтобы переключить между начальной формой и формой из видео">
+              ${ws.useBaseForm ? `из «${esc(ws.surfaceWord)}»` : `→ «${esc(ws.lemmaForm)}»`}
+            </button>
+          ` : ''}
           ${draft?.phonetic ? `<span class="muted" style="font-size:12px;">${esc(draft.phonetic)}</span>` : ''}
           <button type="button" class="icon-btn" id="vp-wc-say" title="Озвучить">🔊</button>
         </div>
@@ -852,8 +1066,14 @@ async function openVideoPlayer(video, deps) {
     `;
 
     $wordCard.querySelector('#vp-wc-say')?.addEventListener('click', () => {
-      if (ws.word.includes(' ')) speakSentence(ws.word, 0.9, true);
-      else speakWord(draft || ws.word, 0.92, true);
+      const speakTarget = ws.word.replace(/^to\s+/i, '');
+      if (speakTarget.includes(' ')) speakSentence(ws.word, 0.9, true);
+      else speakWord(draft || speakTarget, 0.92, true);
+    });
+
+    $wordCard.querySelector('#vp-wc-toggle-form')?.addEventListener('click', () => {
+      sfx.click();
+      selectWordRange(ws.words, ws.startIdx, ws.endIdx, ws.origIdx, ws.sentence, ws.detectedPhrase, !ws.useBaseForm);
     });
 
     $wordCard.querySelector('#vp-wc-idiom')?.addEventListener('click', () => {
@@ -939,61 +1159,18 @@ async function openVideoPlayer(video, deps) {
     });
   }
 
-  async function selectWordRange(words, startIdx, endIdx, origIdx, sentenceText, detectedPhrase = null) {
-    const phrase = words.slice(startIdx, endIdx + 1).join(' ').trim();
-    if (!phrase) return;
-    const key = phrase.toLowerCase();
+  async function selectWordRange(words, startIdx, endIdx, origIdx, sentenceText, detectedPhrase = null, useBaseForm = true) {
+    const surface = words.slice(startIdx, endIdx + 1).join(' ').trim();
+    if (!surface) return;
+    const surfaceLow = surface.toLowerCase();
     const isMulti = endIdx > startIdx;
-    const existing = deps.getAllWords().find((w) => w.en && w.en.toLowerCase() === key);
     const prevSentenceRu = activeWordState?.sentence === sentenceText ? (activeWordState.sentenceRu || '') : '';
 
-    if (existing) {
-      activeWordState = {
-        word: existing.en,
-        words,
-        startIdx,
-        endIdx,
-        origIdx,
-        detectedPhrase,
-        sentence: sentenceText || existing.example || '',
-        sentenceRu: prevSentenceRu,
-        sentenceRuLoading: false,
-        loading: false,
-        draft: existing,
-        ru: existing.ru,
-        saved: true
-      };
-      renderWordCard();
-      if (isMulti) speakSentence(existing.en, 0.9, true);
-      else speakWord(existing, 0.92, true);
-      return;
-    }
-
-    if (wordLookupCache.has(key)) {
-      const cached = wordLookupCache.get(key);
-      activeWordState = {
-        word: key,
-        words,
-        startIdx,
-        endIdx,
-        origIdx,
-        detectedPhrase,
-        sentence: sentenceText || cached.example || '',
-        sentenceRu: prevSentenceRu,
-        sentenceRuLoading: false,
-        loading: false,
-        draft: cached,
-        ru: cached.ru || '',
-        saved: false
-      };
-      renderWordCard();
-      if (isMulti) speakSentence(key, 0.9, true);
-      else speakWord(cached, 0.92, true);
-      return;
-    }
-
     const reqState = {
-      word: key,
+      word: surfaceLow,
+      surfaceWord: surfaceLow,
+      lemmaForm: '',
+      useBaseForm,
       words,
       startIdx,
       endIdx,
@@ -1009,16 +1186,57 @@ async function openVideoPlayer(video, deps) {
     };
     activeWordState = reqState;
     renderWordCard();
-    if (isMulti) speakSentence(key, 0.9, true);
-    else speakWord(key, 0.92, true);
+
+    // Step 1: Resolve exact dictionary base form (e.g. befriended -> to befriend, creatures -> creature)
+    const lemma = await resolveWordOrPhraseLemma(surfaceLow);
+    if (activeWordState !== reqState) return;
+
+    reqState.lemmaForm = lemma.display || surfaceLow;
+    const targetDisplay = useBaseForm ? (lemma.display || surfaceLow) : surfaceLow;
+    const targetLookup = useBaseForm ? (lemma.lookup || surfaceLow) : surfaceLow;
+    const targetKey = targetDisplay.toLowerCase();
+    const targetBare = targetLookup.toLowerCase();
+    reqState.word = targetDisplay;
+
+    const existing = deps.getAllWords().find((w) => {
+      const en = (w.en || '').toLowerCase();
+      return en === targetKey || en === targetBare || en.replace(/^to\s+/, '') === targetBare;
+    });
+
+    if (existing) {
+      reqState.word = existing.en;
+      reqState.loading = false;
+      reqState.draft = existing;
+      reqState.ru = existing.ru;
+      reqState.saved = true;
+      renderWordCard();
+      if (existing.en.replace(/^to\s+/, '').includes(' ')) speakSentence(existing.en, 0.9, true);
+      else speakWord(existing, 0.92, true);
+      return;
+    }
+
+    if (wordLookupCache.has(targetKey)) {
+      const cached = wordLookupCache.get(targetKey);
+      reqState.loading = false;
+      reqState.draft = cached;
+      reqState.ru = cached.ru || '';
+      renderWordCard();
+      if (targetBare.includes(' ')) speakSentence(targetDisplay, 0.9, true);
+      else speakWord(cached, 0.92, true);
+      return;
+    }
+
+    renderWordCard();
+    if (targetBare.includes(' ')) speakSentence(targetDisplay, 0.9, true);
+    else speakWord(targetBare, 0.92, true);
 
     try {
       let draft;
-      if (isMulti) {
-        // For idioms & multi-word phrases, translate the whole phrase idiomatically
-        const ruPhrase = await deps.translateText(key, 'en', 'ru');
+      if (isMulti || targetBare.includes(' ')) {
+        // Translate the whole base phrase / phrasal verb idiomatically (e.g. "to figure out")
+        const ruPhrase = await deps.translateText(targetDisplay, 'en', 'ru');
         draft = {
-          en: key,
+          en: targetDisplay,
           ru: ruPhrase ? ruPhrase.charAt(0).toLowerCase() + ruPhrase.slice(1) : '',
           phonetic: '',
           example: sentenceText || '',
@@ -1027,9 +1245,18 @@ async function openVideoPlayer(video, deps) {
           emoji: '💬'
         };
       } else {
-        draft = await deps.lookupEnglishWord(key);
+        draft = await deps.lookupEnglishWord(targetBare);
+        if (lemma.isVerb && useBaseForm) {
+          // Ensure Russian translation is also in infinitive form ("to befriend" -> "подружиться")
+          const infRu = await deps.translateText(`to ${targetBare}`, 'en', 'ru');
+          if (infRu) {
+            draft = { ...draft, en: targetDisplay, ru: infRu.charAt(0).toLowerCase() + infRu.slice(1) };
+          } else {
+            draft = { ...draft, en: targetDisplay };
+          }
+        }
       }
-      wordLookupCache.set(key, draft);
+      wordLookupCache.set(targetKey, draft);
       if (activeWordState === reqState) {
         reqState.loading = false;
         reqState.draft = draft;
@@ -1039,7 +1266,7 @@ async function openVideoPlayer(video, deps) {
     } catch (_) {
       if (activeWordState === reqState) {
         reqState.loading = false;
-        reqState.draft = { en: key, ru: '', emoji: isMulti ? '💬' : '🎬' };
+        reqState.draft = { en: targetDisplay, ru: '', emoji: isMulti ? '💬' : '🎬' };
         reqState.ru = '';
         renderWordCard();
       }
