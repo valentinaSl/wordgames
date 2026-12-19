@@ -474,10 +474,11 @@ async function openVideoPlayer(video, deps) {
             <button type="button" class="vp-hud-chip vp-hud-fs-btn" id="vp-fs-btn" title="Полный экран с субтитрами">⛶</button>
           </div>
 
-          <!-- Clickable English Subtitles DIRECTLY OVER THE VIDEO -->
+          <!-- Clickable English Subtitles DIRECTLY OVER THE VIDEO (draggable!) -->
           <div class="vp-overlay-subs" id="vp-overlay-subs">
             <div class="vp-sub-pill hidden" id="vp-sub-pill">
               <div class="vp-sub-top-row">
+                <span class="vp-drag-handle" id="vp-drag-handle" title="Потяни, чтобы передвинуть субтитры (двойной клик — сбросить)">⋮⋮</span>
                 <div class="vp-sub-line" id="vp-sub-line"></div>
                 <button type="button" class="vp-pill-tr-btn" id="vp-pill-tr" title="Перевести эту фразу (только 1 предложение)">🇷🇺</button>
               </div>
@@ -525,8 +526,76 @@ async function openVideoPlayer(video, deps) {
   `;
 
   const $stageRoot = overlay.querySelector('#vp-stage-root');
+  const $videoBox = overlay.querySelector('#vp-video-box');
+  const $overlaySubs = overlay.querySelector('#vp-overlay-subs');
+  const $dragHandle = overlay.querySelector('#vp-drag-handle');
   const $subPill = overlay.querySelector('#vp-sub-pill');
   const $subLine = overlay.querySelector('#vp-sub-line');
+
+  // Draggable subtitle position (saved as % from bottom so it adapts to portrait & fullscreen)
+  const SUB_POS_KEY = 'wordgames_sub_bottom_pct';
+  let subBottomPct = null;
+  try {
+    const saved = Number(localStorage.getItem(SUB_POS_KEY));
+    if (Number.isFinite(saved) && saved >= 6 && saved <= 78) subBottomPct = saved;
+  } catch (_) {}
+
+  function applySubPosition() {
+    if (subBottomPct === null) {
+      $overlaySubs.style.bottom = '';
+    } else {
+      $overlaySubs.style.bottom = `${subBottomPct}%`;
+    }
+  }
+  applySubPosition();
+
+  if ($dragHandle && $videoBox) {
+    let dragging = false;
+    let startY = 0;
+    let startBottomPx = 0;
+
+    $dragHandle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragging = true;
+      $dragHandle.setPointerCapture?.(e.pointerId);
+      $subPill.classList.add('is-dragging');
+      startY = e.clientY;
+      const boxRect = $videoBox.getBoundingClientRect();
+      const subRect = $overlaySubs.getBoundingClientRect();
+      startBottomPx = boxRect.bottom - subRect.bottom;
+    });
+
+    $dragHandle.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      e.preventDefault();
+      const boxRect = $videoBox.getBoundingClientRect();
+      if (!boxRect.height) return;
+      const dy = startY - e.clientY;
+      const nextBottomPx = startBottomPx + dy;
+      const pct = Math.max(6, Math.min(78, (nextBottomPx / boxRect.height) * 100));
+      subBottomPct = Math.round(pct * 10) / 10;
+      applySubPosition();
+    });
+
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      $subPill.classList.remove('is-dragging');
+      if (subBottomPct !== null) {
+        try { localStorage.setItem(SUB_POS_KEY, String(subBottomPct)); } catch (_) {}
+      }
+    };
+    $dragHandle.addEventListener('pointerup', endDrag);
+    $dragHandle.addEventListener('pointercancel', endDrag);
+    $dragHandle.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      subBottomPct = null;
+      try { localStorage.removeItem(SUB_POS_KEY); } catch (_) {}
+      applySubPosition();
+      deps.toast('Положение субтитров сброшено');
+    });
+  }
   const $subRu = overlay.querySelector('#vp-sub-ru');
   const $wordCard = overlay.querySelector('#vp-word-card');
   const $transcriptWrap = overlay.querySelector('#vp-transcript-wrap');
