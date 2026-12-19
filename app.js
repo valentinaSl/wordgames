@@ -211,7 +211,7 @@ function startDailyChallenge(bonus = false) {
 // ==================== EMAIL CLOUD SYNC MODAL ====================
 function openCloudModal() {
   const user = getCloudUser();
-  let mode = 'magic'; // 'magic' | 'password'
+  let mode = 'password'; // 'password' | 'magic'
 
   function draw() {
     $modal.classList.remove('hidden');
@@ -259,8 +259,8 @@ function openCloudModal() {
         </div>
 
         <div class="filter-row" style="margin-bottom:10px;">
-          <button class="filter-pill ${mode === 'magic' ? 'active' : ''}" data-clm="magic">✉️ Ссылка на почту</button>
           <button class="filter-pill ${mode === 'password' ? 'active' : ''}" data-clm="password">🔑 Почта и пароль</button>
+          <button class="filter-pill ${mode === 'magic' ? 'active' : ''}" data-clm="magic">✉️ Ссылка на почту</button>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:8px;">
@@ -302,7 +302,8 @@ function openCloudModal() {
         msgEl.textContent = '✓ Письмо отправлено! Открой почту и нажми на ссылку для входа.';
       } else {
         msgEl.style.color = 'var(--danger)';
-        msgEl.textContent = res.error;
+        const err = String(res.error || '');
+        msgEl.textContent = /rate limit/i.test(err) ? 'Лимит писем исчерпан — войди через «🔑 Почта и пароль», там письмо не нужно!' : err;
       }
     });
 

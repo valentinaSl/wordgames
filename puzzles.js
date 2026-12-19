@@ -350,7 +350,7 @@ export function runPixelArt(ctx) {
       <div style="text-align:center;animation:fadeSlideUp 0.3s ease;">
         <div style="font-size:18px;font-weight:900;margin-bottom:8px;">✨ Картинка полностью открыта!</div>
         <div class="reveal-frame" style="width:280px;height:320px;border-color:var(--accent);">
-          <img class="reveal-photo" src="${art.src}" alt="${art.title}" />
+          <img class="reveal-photo" referrerpolicy="no-referrer" src="${art.src}" alt="${art.title}" />
         </div>
         <div class="muted" style="margin-bottom:12px;">
           Сохранено в коллекцию: ${ctx.state.unlockedArt.length} / ${PINTEREST_GALLERY.length} 🖼️
@@ -383,7 +383,7 @@ export function runPixelArt(ctx) {
 
     ctx.stage.innerHTML = `
       <div class="reveal-frame">
-        <img class="reveal-photo" src="${art.src}" alt="Секретная картинка" />
+        <img class="reveal-photo" referrerpolicy="no-referrer" src="${art.src}" alt="Секретная картинка" />
         <div class="reveal-cover-grid">
           ${Array.from({ length: TOTAL_TILES }, (_, ti) => `
             <div class="reveal-tile ${openedTiles.has(ti) ? 'open' : ''}">✦</div>

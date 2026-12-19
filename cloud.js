@@ -214,6 +214,9 @@ export async function signUpWithEmailPassword(email, password) {
     options: { emailRedirectTo: redirectTo }
   });
   if (error) return { ok: false, error: error.message };
+  if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    return { ok: false, error: 'Эта почта уже зарегистрирована — нажми «Войти» или выбери другую почту' };
+  }
   currentUser = data?.session?.user || null;
   return { ok: true, user: currentUser, needsConfirm: !data?.session };
 }
