@@ -5,7 +5,7 @@ import {
   loadState, saveState, recordWordOutcome, finishGameSession, touchStudyStreak,
   todayKey, dateOffsetKey, getStreakStatus, hasWeeklyFreezeAvailable, toggleFavoriteGame
 } from './store.js';
-import { loadVideosCatalog, renderVideosTab, closeVideoPlayer } from './videos.js';
+import { loadVideosCatalog, renderVideosTab, closeVideoPlayer } from './videos.js?v=16';
 import { getMasteryLevel, isWordDue, selectPracticeWords, formatNextReview } from './srs.js';
 import { renderWordCardVisual } from './art.js';
 import { sfx, speakWord, speakSentence, setMuted, isMuted } from './audio.js';
