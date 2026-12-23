@@ -35,7 +35,43 @@ async function ensureClient() {
   }
 }
 
-// Merge local + cloud progress so logging in on an existing phone never loses words
+function mergePetWorld(localPw, cloudPw) {
+  if (!localPw && !cloudPw) return undefined;
+  if (!cloudPw) return { ...localPw };
+  if (!localPw) return { ...cloudPw };
+  const useLocal = (localPw.updatedAt || 0) >= (cloudPw.updatedAt || 0);
+  const primary = useLocal ? localPw : cloudPw;
+  const secondary = useLocal ? cloudPw : localPw;
+  return {
+    ...secondary,
+    ...primary,
+    coins: primary.coins ?? secondary.coins ?? 120,
+    totalEarned: Math.max(localPw.totalEarned || 0, cloudPw.totalEarned || 0),
+    activePetId: primary.activePetId || secondary.activePetId || 'chihuahua',
+    petNames: { ...(secondary.petNames || {}), ...(primary.petNames || {}) },
+    unlockedPets: [...new Set(['chihuahua', ...(cloudPw.unlockedPets || []), ...(localPw.unlockedPets || [])])],
+    ownedOutfits: [...new Set(['none', ...(cloudPw.ownedOutfits || []), ...(localPw.ownedOutfits || [])])],
+    equippedOutfits: { ...(secondary.equippedOutfits || {}), ...(primary.equippedOutfits || {}) },
+    ownedToys: [...new Set(['ball', ...(cloudPw.ownedToys || []), ...(localPw.ownedToys || [])])],
+    activeToy: primary.activeToy || secondary.activeToy || 'ball',
+    room: primary.room || secondary.room || 'bedroom',
+    ownedRooms: [...new Set(['bedroom', 'park', ...(cloudPw.ownedRooms || []), ...(localPw.ownedRooms || [])])],
+    chestsOpened: Math.max(localPw.chestsOpened || 0, cloudPw.chestsOpened || 0),
+    freeChests: primary.freeChests ?? secondary.freeChests ?? 0,
+    pityCounter: primary.pityCounter ?? secondary.pityCounter ?? 0,
+    careCount: Math.max(localPw.careCount || 0, cloudPw.careCount || 0),
+    retroGranted: Boolean(localPw.retroGranted || cloudPw.retroGranted),
+    stats: {
+      ...(secondary.stats || {}),
+      ...(primary.stats || {}),
+      level: Math.max(localPw.stats?.level || 1, cloudPw.stats?.level || 1),
+      xp: Math.max(localPw.stats?.xp || 0, cloudPw.stats?.xp || 0)
+    },
+    updatedAt: Math.max(localPw.updatedAt || 0, cloudPw.updatedAt || 0)
+  };
+}
+
+// Merge local + cloud progress so logging in on an existing phone never loses words or pets
 export function mergeStates(localState, cloudState) {
   if (!cloudState || typeof cloudState !== 'object') return { ...localState };
   const useLocalFavs = (localState.favUpdatedAt || 0) > (cloudState.favUpdatedAt || 0);
@@ -51,6 +87,7 @@ export function mergeStates(localState, cloudState) {
   const merged = {
     ...localState,
     ...cloudState,
+    version: Math.max(localState.version || 4, cloudState.version || 4, 5),
     streak: Math.max(localState.streak || 0, cloudState.streak || 0),
     bestStreak: Math.max(localState.bestStreak || 0, cloudState.bestStreak || 0, localState.streak || 0, cloudState.streak || 0),
     lastStudyDate:
@@ -78,7 +115,8 @@ export function mergeStates(localState, cloudState) {
       .slice(-20),
     customWords: [...(cloudState.customWords || []), ...(localState.customWords || [])]
       .filter((v, i, arr) => v && v.en && arr.findIndex((x) => x && x.en && x.en.toLowerCase() === v.en.toLowerCase()) === i),
-    watchedVideos: [...new Set([...(localState.watchedVideos || []), ...(cloudState.watchedVideos || [])])]
+    watchedVideos: [...new Set([...(localState.watchedVideos || []), ...(cloudState.watchedVideos || [])])],
+    petWorld: mergePetWorld(localState.petWorld, cloudState.petWorld)
   };
 
   // Merge wordProgress: keep the entry with more reviews / newer lastSeen

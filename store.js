@@ -1,10 +1,11 @@
-// Persistent state (SM-2 word progress, streak + weekly freeze, favorites, daily challenge, theme, custom words & wishes)
+// Persistent state (SM-2 word progress, streak + weekly freeze, favorites, daily challenge, theme, custom words, wishes & Pet World)
 
 import { reviewWord } from './srs.js';
 import { scheduleCloudSave } from './cloud.js';
 
 const STORAGE_KEY = 'wordgames_state_v3';
 const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
 
 export function todayKey(now = new Date()) {
   const d = now instanceof Date ? now : new Date(now);
@@ -34,9 +35,114 @@ function diffCalendarDays(dateKeyA, dateKeyB) {
   return Math.round((b - a) / DAY_MS);
 }
 
+export function defaultPetWorld() {
+  return {
+    coins: 120,
+    totalEarned: 120,
+    activePetId: 'chihuahua',
+    petNames: { chihuahua: 'Мой чихуахуа' },
+    unlockedPets: ['chihuahua'],
+    stats: {
+      hunger: 76,
+      thirst: 74,
+      happy: 80,
+      clean: 82,
+      xp: 0,
+      level: 1,
+      lastTick: Date.now()
+    },
+    ownedOutfits: ['none'],
+    equippedOutfits: { chihuahua: 'none' },
+    ownedToys: ['ball'],
+    activeToy: 'ball',
+    room: 'bedroom',
+    ownedRooms: ['bedroom', 'park'],
+    chestsOpened: 0,
+    freeChests: 1,
+    pityCounter: 0,
+    careCount: 0,
+    retroGranted: false,
+    updatedAt: 0
+  };
+}
+
+export function ensurePetWorld(state) {
+  const base = defaultPetWorld();
+  if (!state.petWorld || typeof state.petWorld !== 'object') {
+    state.petWorld = base;
+  }
+  const pw = state.petWorld;
+  if (typeof pw.coins !== 'number' || Number.isNaN(pw.coins)) pw.coins = base.coins;
+  if (typeof pw.totalEarned !== 'number' || Number.isNaN(pw.totalEarned)) pw.totalEarned = Math.max(base.totalEarned, pw.coins);
+  if (!pw.activePetId) pw.activePetId = 'chihuahua';
+  if (!pw.petNames || typeof pw.petNames !== 'object') pw.petNames = { ...base.petNames };
+  if (!pw.petNames.chihuahua) pw.petNames.chihuahua = base.petNames.chihuahua;
+  pw.unlockedPets = [...new Set(['chihuahua', ...(Array.isArray(pw.unlockedPets) ? pw.unlockedPets : [])])];
+  pw.ownedOutfits = [...new Set(['none', ...(Array.isArray(pw.ownedOutfits) ? pw.ownedOutfits : [])])];
+  if (!pw.equippedOutfits || typeof pw.equippedOutfits !== 'object') pw.equippedOutfits = { ...base.equippedOutfits };
+  pw.ownedToys = [...new Set(['ball', ...(Array.isArray(pw.ownedToys) ? pw.ownedToys : [])])];
+  if (!pw.activeToy) pw.activeToy = 'ball';
+  if (!pw.room) pw.room = 'bedroom';
+  pw.ownedRooms = [...new Set(['bedroom', 'park', ...(Array.isArray(pw.ownedRooms) ? pw.ownedRooms : [])])];
+  if (typeof pw.chestsOpened !== 'number') pw.chestsOpened = 0;
+  if (typeof pw.freeChests !== 'number') pw.freeChests = 1;
+  if (typeof pw.pityCounter !== 'number') pw.pityCounter = 0;
+  if (typeof pw.careCount !== 'number') pw.careCount = 0;
+  if (!pw.stats || typeof pw.stats !== 'object') pw.stats = { ...base.stats };
+  for (const k of ['hunger', 'thirst', 'happy', 'clean', 'xp', 'level', 'lastTick']) {
+    if (typeof pw.stats[k] !== 'number' || Number.isNaN(pw.stats[k])) pw.stats[k] = base.stats[k];
+  }
+
+  // One-time retroactive coin welcome bonus for existing players who already played games before the Pet update
+  if (!pw.retroGranted) {
+    const existingPlays = Object.values(state.gameStats || {}).reduce((acc, g) => acc + (g?.plays || 0), 0);
+    const existingWords = Object.keys(state.wordProgress || {}).length;
+    if (existingPlays > 0 || existingWords > 0) {
+      const retroBonus = Math.min(900, Math.max(150, existingPlays * 15 + existingWords * 2));
+      pw.coins = Math.max(pw.coins || 0, retroBonus);
+      pw.totalEarned = Math.max(pw.totalEarned || 0, retroBonus);
+      pw.freeChests = Math.max(pw.freeChests || 0, 1);
+    }
+    pw.retroGranted = true;
+    pw.updatedAt = pw.updatedAt || Date.now();
+  }
+
+  return pw;
+}
+
+export function tickPetStats(state, nowMs = Date.now()) {
+  const pw = ensurePetWorld(state);
+  const st = pw.stats;
+  const last = st.lastTick || nowMs;
+  const hours = Math.max(0, (nowMs - last) / HOUR_MS);
+  if (hours >= 0.4) {
+    // Gentle cozy decay (never harsh, floors at 25% so pet is always happy to see you)
+    st.hunger = Math.max(25, Math.round(st.hunger - hours * 2.6));
+    st.thirst = Math.max(25, Math.round(st.thirst - hours * 3.1));
+    st.happy = Math.max(30, Math.round(st.happy - hours * 2.0));
+    st.clean = Math.max(35, Math.round(st.clean - hours * 1.4));
+    st.lastTick = nowMs;
+  }
+  return pw;
+}
+
+export function awardPetCoins(state, amount, { grantFreeChest = false } = {}) {
+  const pw = ensurePetWorld(state);
+  const add = Math.max(0, Math.round(amount || 0));
+  if (add > 0) {
+    pw.coins = (pw.coins || 0) + add;
+    pw.totalEarned = (pw.totalEarned || 0) + add;
+  }
+  if (grantFreeChest) {
+    pw.freeChests = (pw.freeChests || 0) + 1;
+  }
+  pw.updatedAt = Date.now();
+  return pw;
+}
+
 export function defaultState() {
   return {
-    version: 4,
+    version: 5,
     muted: false,
     streak: 0,
     bestStreak: 0,
@@ -53,7 +159,8 @@ export function defaultState() {
     unlockedArt: [],
     wishes: [],
     customWords: [],
-    watchedVideos: []
+    watchedVideos: [],
+    petWorld: defaultPetWorld()
   };
 }
 
@@ -66,6 +173,7 @@ export function loadState() {
     const merged = {
       ...base,
       ...parsed,
+      version: 5,
       bestStreak: Math.max(parsed.bestStreak || 0, parsed.streak || 0),
       studyDays: Array.isArray(parsed.studyDays) ? parsed.studyDays : (parsed.lastStudyDate ? [parsed.lastStudyDate] : []),
       favoriteGames: Array.isArray(parsed.favoriteGames) ? parsed.favoriteGames : [],
@@ -78,6 +186,7 @@ export function loadState() {
       customWords: Array.isArray(parsed.customWords) ? parsed.customWords : [],
       watchedVideos: Array.isArray(parsed.watchedVideos) ? parsed.watchedVideos : []
     };
+    ensurePetWorld(merged);
     return merged;
   } catch (_) {
     return defaultState();
@@ -85,6 +194,7 @@ export function loadState() {
 }
 
 export function saveState(state) {
+  ensurePetWorld(state);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (_) {}
@@ -129,7 +239,6 @@ export function touchStudyStreak(state, now = new Date()) {
     if (diffDays === 1) {
       state.streak = (state.streak || 0) + 1;
     } else if (diffDays === 2 && (state.streak || 0) > 0 && hasWeeklyFreezeAvailable(state, now)) {
-      // Missed exactly 1 day: auto-apply the 1 free weekly streak freeze!
       state.streakFreezeWeek = isoWeekKey(now);
       state.freezeUsedDate = dateOffsetKey(1, now);
       state.streak = (state.streak || 0) + 1;
@@ -179,6 +288,11 @@ export function finishGameSession(state, { gameId, score = 0, bestMetric = null,
     prev.best = score;
   }
   state.gameStats[gameId] = prev;
+
+  // Reward Pet World coins for every completed game (minimum 12 ⭐ so every game lets you care for your pet!)
+  const coinsEarned = Math.max(12, Math.round(score || 0));
+  awardPetCoins(state, coinsEarned);
+
   saveState(state);
-  return streakRes;
+  return { ...streakRes, coinsEarned };
 }

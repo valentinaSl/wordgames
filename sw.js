@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wordgames-v19';
+const CACHE_NAME = 'wordgames-v20';
 const ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   './audio.js',
   './catalog.js',
   './cloud.js',
+  './petworld.js',
   './srs.js',
   './store.js',
   './videos.js',
@@ -39,7 +40,6 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Network-first for words.json, videos.json, and subtitle files so updates always arrive fresh!
   if (
     event.request.url.includes('words.json') ||
     event.request.url.includes('videos.json') ||

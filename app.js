@@ -3,12 +3,14 @@
 import { THEME_ITEMS, GAMES_CATALOG } from './catalog.js';
 import {
   loadState, saveState, recordWordOutcome, finishGameSession, touchStudyStreak,
-  todayKey, dateOffsetKey, getStreakStatus, hasWeeklyFreezeAvailable, toggleFavoriteGame
+  todayKey, dateOffsetKey, getStreakStatus, hasWeeklyFreezeAvailable, toggleFavoriteGame,
+  ensurePetWorld, awardPetCoins
 } from './store.js';
 import { loadVideosCatalog, renderVideosTab, closeVideoPlayer } from './videos.js?v=19';
+import { renderPetTab, setPetSubTab, syncMilestoneUnlocks } from './petworld.js';
 import { getMasteryLevel, isWordDue, selectPracticeWords, formatNextReview } from './srs.js';
 import { renderWordCardVisual } from './art.js';
-import { sfx, speakWord, speakSentence, setMuted, isMuted } from './audio.js';
+import { sfx, speakWord, speakSentence, preloadWordsAudio, setMuted, isMuted } from './audio.js';
 import {
   initCloudAuth, getCloudUser, pullCloudState, pushCloudState, mergeStates,
   sendMagicLink, signInWithEmailPassword, signUpWithEmailPassword, signOutCloud
@@ -45,7 +47,7 @@ let state = loadState();
 let vocabData = { weeks: [] };
 let baseWords = [];
 let allWords = [];
-let currentTab = 'games';
+let currentTab = 'pet';
 let gameFilter = 'all';
 let wordWeekFilter = 'all';
 let wishCategory = '🎮 Идея игры';
@@ -91,6 +93,9 @@ function applyTheme() {
 
 function updateHUD() {
   applyTheme();
+  const pw = ensurePetWorld(state);
+  const coinsEl = document.getElementById('hud-coins-val');
+  if (coinsEl) coinsEl.textContent = pw.coins || 0;
   const st = getStreakStatus(state);
   const streakBtn = document.getElementById('hud-streak-btn');
   document.getElementById('hud-streak-val').textContent = st.activeStreak;
@@ -565,11 +570,8 @@ async function lookupEnglishWord(raw) {
   if (dictRes.status === 'fulfilled' && Array.isArray(dictRes.value) && dictRes.value[0]) {
     const entry = dictRes.value[0];
     phonetic = entry.phonetic || (entry.phonetics || []).find((p) => p.text)?.text || '';
-    const phs = entry.phonetics || [];
-    audio =
-      phs.find((p) => p.audio && /[-_]us\.mp3/i.test(p.audio))?.audio ||
-      phs.find((p) => p.audio && /\.mp3$/i.test(p.audio))?.audio ||
-      null;
+    // Keep audio null so audio.js uses instant Google Dictionary / Google TTS instead of broken dictionaryapi.dev 404s
+    audio = null;
     const meanings = entry.meanings || [];
     pos = meanings[0]?.partOfSpeech || '';
     for (const m of meanings) {
@@ -847,12 +849,13 @@ function bindAddWordBoxEvents() {
     };
     if (!Array.isArray(state.customWords)) state.customWords = [];
     state.customWords.push(newWord);
+    awardPetCoins(state, 5);
     rebuildAllWords();
     saveState(state);
     sfx.win();
     addWordDraft = null;
     addWordError = '';
-    toast(`«${newWord.en}» добавлено в словарь и все ${GAMES_CATALOG.length} игр! ✨`);
+    toast(`«${newWord.en}» добавлено (+5 ⭐ для питомца)! ✨`);
     render();
   });
 }
@@ -937,6 +940,7 @@ function bindWishboxEvents() {
 function renderGamesTab() {
   const dueCount = allWords.filter((w) => isWordDue(state.wordProgress[w.id])).length;
   const learnedCount = allWords.filter((w) => getMasteryLevel(state.wordProgress[w.id]).key === 'good').length;
+  preloadWordsAudio(filtered);
   const favIds = Array.isArray(state.favoriteGames) ? state.favoriteGames : [];
   const favSet = new Set(favIds);
 
@@ -1085,6 +1089,7 @@ function renderWordsTab() {
         ? allWords.filter((w) => w.custom)
         : allWords.filter((w) => String(w.week) === String(wordWeekFilter));
   const learnedCount = allWords.filter((w) => getMasteryLevel(state.wordProgress[w.id]).key === 'good').length;
+  preloadWordsAudio(filtered);
 
   $main.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -1189,6 +1194,7 @@ function renderWordsTab() {
 // Flashcard warm-up modal with association picture & native MP3 audio
 function openFlashcardWarmup(list) {
   if (!list.length) return;
+  preloadWordsAudio(list);
   let i = 0;
   let flipped = false;
 
@@ -1255,6 +1261,7 @@ function launchGame(gameId, { isDailyChallenge = false } = {}) {
   sfx.click();
 
   const practiceWords = selectPracticeWords(allWords, state.wordProgress, 12);
+  preloadWordsAudio(practiceWords);
   let liveScore = 0;
 
   const dc = isDailyChallenge ? getOrCreateDailyChallenge(false) : null;
@@ -1302,12 +1309,16 @@ function launchGame(gameId, { isDailyChallenge = false } = {}) {
         if (dc.step >= dc.games.length) {
           dc.completed = true;
           dcDoneAll = true;
+          awardPetCoins(state, 50, { grantFreeChest: true });
         } else {
           dcNextGame = GAMES_CATALOG.find((g) => g.id === dc.games[dc.step]) || null;
           dcNextStepNum = dc.step + 1;
         }
         saveState(state);
       }
+
+      const newlyUnlockedPets = syncMilestoneUnlocks(state);
+      if (newlyUnlockedPets.length) saveState(state);
 
       updateHUD();
       sfx.win();
@@ -1327,7 +1338,13 @@ function launchGame(gameId, { isDailyChallenge = false } = {}) {
           ${rewardImage ? `<div class="reveal-frame" style="width:200px;height:230px;margin-bottom:10px;"><img class="reveal-photo" src="${rewardImage}" alt="Открытая картинка" /></div>` : `<div class="victory-emoji">${dcDoneAll ? '🏆' : '🎉'}</div>`}
           <h2 style="margin:0 0 6px;font-weight:900;">${headline}</h2>
           <div class="muted" style="font-size:14px;">${summary}</div>
-          <div class="victory-coins">⭐ ${dcDoneAll ? `${dc.totalScore} за день` : `${score} очков`}</div>
+          <div class="victory-coins">⭐ +${streakRes.coinsEarned || score} баллов питомцу${dcDoneAll ? ' · +50 ⭐ и 🎁 сундук!' : ''}</div>
+          ${newlyUnlockedPets.length ? `
+            <div class="card" style="background:var(--wish-bg);margin:10px 0;padding:10px 12px;text-align:center;">
+              <div style="font-weight:900;font-size:14px;">🎉 Новый питомец открыт: ${newlyUnlockedPets[0].emoji} ${newlyUnlockedPets[0].name}!</div>
+              <div class="muted" style="font-size:12px;">Загляни во вкладку 🐾 Питомец!</div>
+            </div>
+          ` : ''}
           ${dcDoneAll ? `<div style="margin-bottom:8px;font-weight:900;font-size:14px;color:var(--accent-dark);">🔥 Серия: ${state.streak || 1} дн. подряд!</div>` : ''}
 
           ${uniqueMistakes.length ? `
@@ -1350,8 +1367,9 @@ function launchGame(gameId, { isDailyChallenge = false } = {}) {
           ` : `
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;">
               <button id="vc-again" class="btn btn-primary">${dcDoneAll ? '⚡ Ещё микс' : '🔄 Ещё раз'}</button>
-              <button id="vc-catalog" class="btn btn-lav">🎮 Все игры</button>
+              <button id="vc-pet" class="btn btn-mint">🐾 К питомцу</button>
             </div>
+            <button id="vc-catalog" class="btn btn-outline btn-full btn-sm" style="margin-top:8px;">🎮 Все игры</button>
           `}
         </div>
       `;
@@ -1367,6 +1385,7 @@ function launchGame(gameId, { isDailyChallenge = false } = {}) {
         if (dcDoneAll) startDailyChallenge(true);
         else launchGame(gameId);
       });
+      $gameStage.querySelector('#vc-pet')?.addEventListener('click', () => { closeGameOverlay(); switchTab('pet'); });
       $gameStage.querySelector('#vc-catalog')?.addEventListener('click', () => { closeGameOverlay(); switchTab('games'); });
     }
   };
@@ -1407,12 +1426,13 @@ function addWordFromVideo({ en, ru, phonetic = '', example = '', audio = null, i
   };
   if (!Array.isArray(state.customWords)) state.customWords = [];
   state.customWords.push(newWord);
+  awardPetCoins(state, 5);
   touchStudyStreak(state);
   rebuildAllWords();
   saveState(state);
   updateHUD();
   sfx.win();
-  toast(`«${newWord.en}» добавлено в словарь и все ${GAMES_CATALOG.length} игр! ✨`);
+  toast(`«${newWord.en}» добавлено (+5 ⭐ для питомца)! ✨`);
   return true;
 }
 
@@ -1445,7 +1465,16 @@ function switchTab(tab) {
 
 function render() {
   updateHUD();
-  if (currentTab === 'words') renderWordsTab();
+  if (currentTab === 'pet') {
+    renderPetTab($main, {
+      state,
+      saveState,
+      toast,
+      updateHUD,
+      $modal,
+      onGoGames: () => switchTab('games')
+    });
+  } else if (currentTab === 'words') renderWordsTab();
   else if (currentTab === 'videos') renderVideosTab($main, getVideosDeps());
   else renderGamesTab();
 }
@@ -1477,6 +1506,11 @@ async function init() {
     btn.addEventListener('click', () => { sfx.click(); switchTab(btn.dataset.tab); });
   });
 
+  document.getElementById('hud-coins-btn')?.addEventListener('click', () => {
+    sfx.click();
+    setPetSubTab('chests');
+    switchTab('pet');
+  });
   document.getElementById('hud-streak-btn').addEventListener('click', () => { sfx.click(); openStreakModal(); });
   document.getElementById('hud-cloud-btn').addEventListener('click', () => { sfx.click(); openCloudModal(); });
   document.getElementById('hud-theme-btn').addEventListener('click', () => { sfx.click(); openThemeModal(); });

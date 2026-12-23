@@ -4,16 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#C0350F" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="WordGames" />
-  <title>WordGames — Английские слова и 19 мини-игр</title>
+  <title>WordGames — Питомцы, английские слова и 19 мини-игр</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=19" />
+  <link rel="stylesheet" href="./style.css?v=20" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -21,11 +22,14 @@
     <header id="top-hud" class="top-hud">
       <div class="hud-left">
         <div class="hud-pill hud-pet-pill" style="cursor:default;">
-          <span>✨</span>
+          <span>🐾</span>
           <span>WordGames</span>
         </div>
       </div>
       <div class="hud-right">
+        <button id="hud-coins-btn" class="hud-pill hud-coins" style="cursor:pointer;" title="Баллы для питомца, нарядов и сундуков">
+          <span>⭐</span><span id="hud-coins-val">0</span>
+        </button>
         <button id="hud-streak-btn" class="hud-pill hud-streak" style="cursor:pointer;" title="Серия дней и заморозка">
           <span>🔥</span><span id="hud-streak-val">0</span>
         </button>
@@ -38,11 +42,15 @@
     <!-- Main scrollable view -->
     <main id="main-view" class="main-view"></main>
 
-    <!-- Bottom navigation (3 clean tabs: Games, Cartoons & Dictionary) -->
-    <nav id="bottom-nav" class="bottom-nav" style="grid-template-columns:repeat(3,1fr);">
-      <button class="nav-item active" data-tab="games">
+    <!-- Bottom navigation (4 clean tabs: Pet, Games, Cartoons & Dictionary) -->
+    <nav id="bottom-nav" class="bottom-nav" style="grid-template-columns:repeat(4,1fr);">
+      <button class="nav-item active" data-tab="pet">
+        <span class="nav-icon">🐾</span>
+        <span class="nav-label">Питомец</span>
+      </button>
+      <button class="nav-item" data-tab="games">
         <span class="nav-icon">🎮</span>
-        <span class="nav-label">Игры (19)</span>
+        <span class="nav-label">Игры</span>
       </button>
       <button class="nav-item" data-tab="videos">
         <span class="nav-icon">🎬</span>
@@ -74,6 +82,6 @@
     <div id="toast-root" class="toast-root"></div>
   </div>
 
-  <script type="module" src="./app.js?v=19"></script>
+  <script type="module" src="./app.js?v=20"></script>
 </body>
 </html>
