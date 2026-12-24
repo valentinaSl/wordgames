@@ -37,8 +37,8 @@ function diffCalendarDays(dateKeyA, dateKeyB) {
 
 export function defaultPetWorld() {
   return {
-    coins: 120,
-    totalEarned: 120,
+    coins: 80,
+    totalEarned: 80,
     activePetId: 'chihuahua',
     petNames: { chihuahua: 'Мой чихуахуа' },
     unlockedPets: ['chihuahua'],
@@ -98,7 +98,7 @@ export function ensurePetWorld(state) {
     const existingPlays = Object.values(state.gameStats || {}).reduce((acc, g) => acc + (g?.plays || 0), 0);
     const existingWords = Object.keys(state.wordProgress || {}).length;
     if (existingPlays > 0 || existingWords > 0) {
-      const retroBonus = Math.min(900, Math.max(150, existingPlays * 15 + existingWords * 2));
+      const retroBonus = Math.min(320, Math.max(100, existingPlays * 7 + existingWords));
       pw.coins = Math.max(pw.coins || 0, retroBonus);
       pw.totalEarned = Math.max(pw.totalEarned || 0, retroBonus);
       pw.freeChests = Math.max(pw.freeChests || 0, 1);

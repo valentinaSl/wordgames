@@ -25,8 +25,8 @@ export const PETS_CATALOG = [
     rarity: 'common',
     rarityLabel: 'Обычный',
     img: './pets/cat_ginger.png',
-    unlockType: 'milestone',
-    milestone: 180,
+    unlockType: 'chest',
+    milestone: null,
     bio: 'Тёплый полосатый мурлыка, который обожает дремать на солнышке.'
   },
   {
@@ -37,9 +37,21 @@ export const PETS_CATALOG = [
     rarity: 'common',
     rarityLabel: 'Обычный',
     img: './pets/pet_budgie.png',
-    unlockType: 'milestone',
-    milestone: 350,
+    unlockType: 'chest',
+    milestone: null,
     bio: 'Болтливый небесно-голубой малыш — сам повторяет английские слова!'
+  },
+  {
+    id: 'bunny',
+    name: 'Пушистый кролик',
+    species: 'Кролик',
+    emoji: '🐰',
+    rarity: 'common',
+    rarityLabel: 'Обычный',
+    img: './pets/bunny.png',
+    unlockType: 'chest',
+    milestone: null,
+    bio: 'Нежный вислоухий зайка, который любит хрустеть и прыгать от радости.'
   },
   {
     id: 'corgi',
@@ -49,8 +61,8 @@ export const PETS_CATALOG = [
     rarity: 'rare',
     rarityLabel: 'Редкий',
     img: './pets/corgi.png',
-    unlockType: 'milestone',
-    milestone: 550,
+    unlockType: 'chest',
+    milestone: null,
     bio: 'Улыбчивый корги с большими ушками и королевскими лапками.'
   },
   {
@@ -61,21 +73,9 @@ export const PETS_CATALOG = [
     rarity: 'rare',
     rarityLabel: 'Редкий',
     img: './pets/cat_cream.png',
-    unlockType: 'milestone',
-    milestone: 800,
+    unlockType: 'chest',
+    milestone: null,
     bio: 'Пушистое сливочное облачко с самыми мягкими лапками.'
-  },
-  {
-    id: 'bunny',
-    name: 'Пушистый кролик',
-    species: 'Кролик',
-    emoji: '🐰',
-    rarity: 'rare',
-    rarityLabel: 'Редкий',
-    img: './pets/bunny.png',
-    unlockType: 'milestone',
-    milestone: 1100,
-    bio: 'Нежный вислоухий зайка, который любит хрустеть и прыгать от радости.'
   },
   {
     id: 'cockatiel',
@@ -83,7 +83,7 @@ export const PETS_CATALOG = [
     species: 'Попугай',
     emoji: '🦜',
     rarity: 'rare',
-    rarityLabel: 'Из сундука',
+    rarityLabel: 'Редкий',
     img: './pets/pet_cockatiel.png',
     unlockType: 'chest',
     milestone: null,
@@ -95,7 +95,7 @@ export const PETS_CATALOG = [
     species: 'Собака',
     emoji: '🐶',
     rarity: 'rare',
-    rarityLabel: 'Из сундука',
+    rarityLabel: 'Редкий',
     img: './pets/pet_spitz.png',
     unlockType: 'chest',
     milestone: null,
@@ -141,41 +141,41 @@ export const PETS_CATALOG = [
 
 export const OUTFITS_CATALOG = [
   { id: 'none', name: 'Без одежды', icon: '🐾', price: 0, desc: 'Натуральная милота', chihuahuaImg: './pets/pet_chihuahua.png' },
-  { id: 'bandana', name: 'Бандана с колокольчиком', icon: '🎀', price: 45, desc: 'Яркий коралловый платочек на шейку', chihuahuaImg: './pets/pet_chihuahua_bandana.png' },
-  { id: 'sweater', name: 'Уютный свитер', icon: '🧶', price: 75, desc: 'Мягкий вязаный ягодно-кремовый свитерок', chihuahuaImg: './pets/pet_chihuahua_sweater.png' },
-  { id: 'raincoat', name: 'Жёлтый дождевик', icon: '🧥', price: 95, desc: 'Солнечный дождевик с пуговками для прогулок', chihuahuaImg: './pets/pet_chihuahua_raincoat.png' },
-  { id: 'winter', name: 'Шапочка и шарфик', icon: '🧣', price: 115, desc: 'Сиреневый зимний комплект с помпоном', chihuahuaImg: './pets/pet_chihuahua_winter.png' },
-  { id: 'summer', name: 'Панамка и очки', icon: '🕶️', price: 135, desc: 'Соломенная шляпка и розовые очки-кругляши', chihuahuaImg: './pets/pet_chihuahua_summer.png' },
-  { id: 'crown', name: 'Корона и мантия', icon: '👑', price: 185, desc: 'Королевский бархатный образ для звезды', chihuahuaImg: './pets/pet_chihuahua_crown.png', chestChance: true }
+  { id: 'bandana', name: 'Бандана с колокольчиком', icon: '🎀', price: 350, desc: 'Яркий коралловый платочек на шейку', chihuahuaImg: './pets/pet_chihuahua_bandana.png' },
+  { id: 'sweater', name: 'Уютный свитер', icon: '🧶', price: 520, desc: 'Мягкий вязаный ягодно-кремовый свитерок', chihuahuaImg: './pets/pet_chihuahua_sweater.png' },
+  { id: 'raincoat', name: 'Жёлтый дождевик', icon: '🧥', price: 680, desc: 'Солнечный дождевик с пуговками для прогулок', chihuahuaImg: './pets/pet_chihuahua_raincoat.png' },
+  { id: 'winter', name: 'Шапочка и шарфик', icon: '🧣', price: 850, desc: 'Сиреневый зимний комплект с помпоном', chihuahuaImg: './pets/pet_chihuahua_winter.png' },
+  { id: 'summer', name: 'Панамка и очки', icon: '🕶️', price: 1000, desc: 'Соломенная шляпка и розовые очки-кругляши', chihuahuaImg: './pets/pet_chihuahua_summer.png' },
+  { id: 'crown', name: 'Корона и мантия', icon: '👑', price: 1350, desc: 'Королевский бархатный образ для звезды', chihuahuaImg: './pets/pet_chihuahua_crown.png', chestChance: true }
 ];
 
 export const TOYS_CATALOG = [
   { id: 'ball', name: 'Теннисный мячик', icon: '🎾', price: 0, bonusHappy: 22, desc: 'Классика для весёлой беготни' },
-  { id: 'bone', name: 'Плюшевая косточка', icon: '🦴', price: 35, bonusHappy: 26, desc: 'Мягкая и пищит, если погрызть' },
-  { id: 'duck', name: 'Уточка-пищалка', icon: '🦆', price: 55, bonusHappy: 29, desc: 'Крякает при каждом прыжке' },
-  { id: 'yarn', name: 'Мягкий клубок', icon: '🧶', price: 70, bonusHappy: 31, desc: 'Любимая забава и собак, и котиков' },
-  { id: 'frisbee', name: 'Яркий фрисби', icon: '🥏', price: 95, bonusHappy: 34, desc: 'Летает через весь солнечный парк' },
-  { id: 'bear', name: 'Плюшевый мишка', icon: '🧸', price: 120, bonusHappy: 37, desc: 'Обнимашки после английского' },
-  { id: 'butterfly', name: 'Бабочка на палочке', icon: '🦋', price: 145, bonusHappy: 40, desc: 'Порхает и дразнит лапки' },
-  { id: 'puzzleball', name: 'Радужный мяч-пазл', icon: '🔮', price: 190, bonusHappy: 45, desc: 'Спрятанные вкусняшки внутри!' }
+  { id: 'bone', name: 'Плюшевая косточка', icon: '🦴', price: 260, bonusHappy: 26, desc: 'Мягкая и пищит, если погрызть' },
+  { id: 'duck', name: 'Уточка-пищалка', icon: '🦆', price: 380, bonusHappy: 29, desc: 'Крякает при каждом прыжке' },
+  { id: 'yarn', name: 'Мягкий клубок', icon: '🧶', price: 500, bonusHappy: 31, desc: 'Любимая забава и собак, и котиков' },
+  { id: 'frisbee', name: 'Яркий фрисби', icon: '🥏', price: 650, bonusHappy: 34, desc: 'Летает через весь солнечный парк' },
+  { id: 'bear', name: 'Плюшевый мишка', icon: '🧸', price: 820, bonusHappy: 37, desc: 'Обнимашки после английского' },
+  { id: 'butterfly', name: 'Бабочка на палочке', icon: '🦋', price: 980, bonusHappy: 40, desc: 'Порхает и дразнит лапки' },
+  { id: 'puzzleball', name: 'Радужный мяч-пазл', icon: '🔮', price: 1250, bonusHappy: 45, desc: 'Спрятанные вкусняшки внутри!' }
 ];
 
 export const ROOMS_CATALOG = [
   { id: 'bedroom', name: 'Уютная комната', icon: '🏡', price: 0 },
   { id: 'park', name: 'Солнечный парк', icon: '🌳', price: 0 },
-  { id: 'cafe', name: 'Тёплая кафешка', icon: '☕', price: 80 },
-  { id: 'sakura', name: 'Сад сакуры', icon: '🌸', price: 110 },
-  { id: 'spa', name: 'Груминг-SPA', icon: '🫧', price: 125 },
-  { id: 'night', name: 'Звёздная ночь', icon: '🌙', price: 145 }
+  { id: 'cafe', name: 'Тёплая кафешка', icon: '☕', price: 480 },
+  { id: 'sakura', name: 'Сад сакуры', icon: '🌸', price: 640 },
+  { id: 'spa', name: 'Груминг-SPA', icon: '🫧', price: 780 },
+  { id: 'night', name: 'Звёздная ночь', icon: '🌙', price: 950 }
 ];
 
 const CARE_ACTIONS = [
-  { id: 'feed', label: 'Покормить', icon: '🥣', cost: 8, anim: 'eat', fx: ['🍖', '🦴', '😋'], msg: 'Вкуснота! Хрум-хрум!' },
-  { id: 'water', label: 'Попоить', icon: '💧', cost: 5, anim: 'happy', fx: ['💧', '💦', '✨'], msg: 'Свежая водичка! Освежился!' },
-  { id: 'walk', label: 'Погулять', icon: '🦮', cost: 12, anim: 'walk', fx: ['🌳', '🐾', '☀️'], msg: 'Ура, на прогулку в парк!' },
-  { id: 'play', label: 'Поиграть', icon: '🎾', cost: 10, anim: 'jump', fx: ['🎾', '💕', '🎉'], msg: 'Весело поиграли!' },
-  { id: 'brush', label: 'Почесать', icon: '🪮', cost: 6, anim: 'happy', fx: ['✨', '💖', '🪮'], msg: 'Шёрстка мягкая и пушистая!' },
-  { id: 'groom', label: 'Груминг', icon: '🛁', cost: 20, anim: 'groom', fx: ['🫧', '🧼', '🌟'], msg: 'Спа-груминг! Сияет как звезда!' }
+  { id: 'feed', label: 'Покормить', icon: '🥣', cost: 25, anim: 'eat', fx: ['🍖', '🦴', '😋'], msg: 'Вкуснота! Хрум-хрум!' },
+  { id: 'water', label: 'Попоить', icon: '💧', cost: 15, anim: 'happy', fx: ['💧', '💦', '✨'], msg: 'Свежая водичка! Освежился!' },
+  { id: 'walk', label: 'Погулять', icon: '🦮', cost: 35, anim: 'walk', fx: ['🌳', '🐾', '☀️'], msg: 'Ура, на прогулку в парк!' },
+  { id: 'play', label: 'Поиграть', icon: '🎾', cost: 30, anim: 'jump', fx: ['🎾', '💕', '🎉'], msg: 'Весело поиграли!' },
+  { id: 'brush', label: 'Почесать', icon: '🪮', cost: 20, anim: 'happy', fx: ['✨', '💖', '🪮'], msg: 'Шёрстка мягкая и пушистая!' },
+  { id: 'groom', label: 'Груминг', icon: '🛁', cost: 65, anim: 'groom', fx: ['🫧', '🧼', '🌟'], msg: 'Спа-груминг! Сияет как звезда!' }
 ];
 
 let activeSubTab = 'care'; // 'care' | 'wardrobe' | 'toys' | 'chests' | 'pets'
@@ -356,44 +356,79 @@ function renderRoomSVG(roomId) {
     </svg>`;
 }
 
+const CHEST_ODDS = {
+  normal: {
+    legendary: 0.008, // 0.8%
+    epic: 0.032,      // 3.2%
+    rare: 0.070,      // 7.0%
+    common: 0.140,    // 14.0% (total pets: 25%)
+    outfit: 0.220,    // 22%
+    toy: 0.230        // 23% (remaining 30% = coins)
+  },
+  golden: {
+    legendary: 0.025, // 2.5%
+    epic: 0.085,      // 8.5%
+    rare: 0.150,      // 15.0%
+    common: 0.190,    // 19.0% (total pets: 45%)
+    outfit: 0.220,    // 22%
+    toy: 0.180        // 18% (remaining 15% = coins)
+  }
+};
+
+const DUPLICATE_PET_BONUS = {
+  common: 180,
+  rare: 300,
+  epic: 500,
+  legendary: 900
+};
+
 function rollChestLoot(pw, tier = 'normal') {
-  const lockedPets = PETS_CATALOG.filter((p) => !pw.unlockedPets.includes(p.id));
-  const lockedChestPets = lockedPets.filter((p) => p.unlockType === 'chest');
+  const odds = tier === 'golden' ? CHEST_ODDS.golden : CHEST_ODDS.normal;
   const lockedOutfits = OUTFITS_CATALOG.filter((o) => o.id !== 'none' && !pw.ownedOutfits.includes(o.id));
   const lockedToys = TOYS_CATALOG.filter((t) => !pw.ownedToys.includes(t.id));
 
   pw.chestsOpened = (pw.chestsOpened || 0) + 1;
-  pw.pityCounter = (pw.pityCounter || 0) + 1;
 
-  // Guaranteed pet every 3rd chest (or 2nd golden chest) if any pet is still locked!
-  const pityHit = lockedPets.length > 0 && (tier === 'golden' ? pw.pityCounter >= 2 : pw.pityCounter >= 3);
-  const petChance = tier === 'golden' ? 0.65 : 0.36;
   const r = Math.random();
+  let cursor = 0;
 
-  if (lockedPets.length > 0 && (pityHit || r < petChance)) {
-    const pool = (tier === 'golden' && lockedChestPets.length)
-      ? lockedChestPets
-      : (lockedChestPets.length && Math.random() < 0.65 ? lockedChestPets : lockedPets);
-    const chosen = pool[Math.floor(Math.random() * pool.length)];
-    pw.unlockedPets.push(chosen.id);
-    pw.pityCounter = 0;
-    return { kind: 'pet', item: chosen };
+  // Weighted pure random pet rarity roll (very small legendary chance, modest common chance)
+  const petTiers = ['legendary', 'epic', 'rare', 'common'];
+  for (const rarity of petTiers) {
+    cursor += odds[rarity];
+    if (r < cursor) {
+      const poolAll = PETS_CATALOG.filter((p) => p.unlockType === 'chest' && p.rarity === rarity);
+      const poolLocked = poolAll.filter((p) => !pw.unlockedPets.includes(p.id));
+      if (poolLocked.length > 0) {
+        const chosen = poolLocked[Math.floor(Math.random() * poolLocked.length)];
+        pw.unlockedPets.push(chosen.id);
+        return { kind: 'pet', item: chosen };
+      }
+      // All pets of this rarity are already unlocked: reward rarity cashback coins!
+      const dupBonus = DUPLICATE_PET_BONUS[rarity] || 200;
+      pw.coins = (pw.coins || 0) + dupBonus;
+      pw.totalEarned = (pw.totalEarned || 0) + dupBonus;
+      const samplePet = poolAll[Math.floor(Math.random() * poolAll.length)];
+      return { kind: 'coins', amount: dupBonus, dupNote: samplePet ? `Повторка (${samplePet.rarityLabel}) → конвертировано в баллы!` : '' };
+    }
   }
 
-  if (lockedOutfits.length > 0 && r < 0.72) {
+  cursor += odds.outfit;
+  if (r < cursor && lockedOutfits.length > 0) {
     const chosen = lockedOutfits[Math.floor(Math.random() * lockedOutfits.length)];
     pw.ownedOutfits.push(chosen.id);
     return { kind: 'outfit', item: chosen };
   }
 
-  if (lockedToys.length > 0 && r < 0.90) {
+  cursor += odds.toy;
+  if (r < cursor && lockedToys.length > 0) {
     const chosen = lockedToys[Math.floor(Math.random() * lockedToys.length)];
     pw.ownedToys.push(chosen.id);
     return { kind: 'toy', item: chosen };
   }
 
-  // Coin jackpot fallback (also when everything is unlocked!)
-  const bonus = tier === 'golden' ? (110 + Math.floor(Math.random() * 70)) : (50 + Math.floor(Math.random() * 45));
+  // Coins bag
+  const bonus = tier === 'golden' ? (320 + Math.floor(Math.random() * 200)) : (140 + Math.floor(Math.random() * 100));
   pw.coins = (pw.coins || 0) + bonus;
   pw.totalEarned = (pw.totalEarned || 0) + bonus;
   return { kind: 'coins', amount: bonus };
@@ -426,7 +461,7 @@ function openChestResultModal($modal, loot, onEquipAndClose) {
   } else {
     visual = `<div style="font-size:66px;line-height:1.2;">💰</div>`;
     title = `Мешок баллов: +${loot.amount} ⭐!`;
-    sub = 'Трать на наряды, груминг, игрушки или новые сундуки!';
+    sub = loot.dupNote || 'Трать на наряды, груминг, игрушки или новые сундуки!';
     actionLabel = 'Ура! ✨';
   }
 
@@ -674,10 +709,10 @@ export function renderPetTab($main, deps) {
         <div class="card" style="background:var(--wish-bg);padding:13px 14px;margin-bottom:10px;">
           <div style="font-weight:900;font-size:15px;">🎁 Сундуки с питомцами и подарками</div>
           <div class="muted" style="margin-top:3px;font-size:12.5px;">
-            Из сундуков выпадают новые питомцы (котики, собаки, попугайчики, лисичка, красная панда), одёжки и игрушки! Каждый 3-й сундук <b>гарантированно</b> дарит нового питомца ✨
+            Все новые питомцы выпадают по честному рандому — редкого или легендарного поймать непросто, но тем круче удача! ✨
           </div>
           <div style="margin-top:6px;font-size:12px;font-weight:800;color:var(--accent-dark);">
-            Открыто сундуков: ${pw.chestsOpened || 0} · Проходи Челлендж дня — получай +1 бесплатный сундук!
+            Открыто сундуков: ${pw.chestsOpened || 0} · Челлендж дня дарит +1 бесплатный сундук!
           </div>
         </div>
 
@@ -694,15 +729,25 @@ export function renderPetTab($main, deps) {
           <div class="pet-chest-card">
             <div class="pet-chest-icon">🎀</div>
             <div style="font-weight:900;font-size:15px;">Уютный сундук</div>
-            <div class="muted" style="font-size:12px;">Питомцы, наряды и игрушки</div>
-            <button class="btn btn-primary btn-sm btn-full" data-open-chest="normal">Открыть · ⭐ 65</button>
+            <div class="muted" style="font-size:12px;">Питомец 25% · Наряд 22% · Игрушка 23%</div>
+            <button class="btn btn-primary btn-sm btn-full" data-open-chest="normal">Открыть · ⭐ 450</button>
           </div>
 
           <div class="pet-chest-card golden">
             <div class="pet-chest-icon">👑</div>
             <div style="font-weight:900;font-size:15px;">Золотой сундук</div>
-            <div class="muted" style="font-size:12px;">Высокий шанс редкого питомца!</div>
-            <button class="btn btn-lav btn-sm btn-full" data-open-chest="golden">Открыть · ⭐ 145</button>
+            <div class="muted" style="font-size:12px;">Питомец 45% · Выше шанс редкостей!</div>
+            <button class="btn btn-lav btn-sm btn-full" data-open-chest="golden">Открыть · ⭐ 950</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:10px;padding:10px 12px;font-size:11.5px;">
+          <div style="font-weight:900;margin-bottom:4px;">🎲 Шансы на питомцев (Уютный / Золотой):</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;color:var(--text-muted);font-weight:700;">
+            <span>🟢 Обычный: <b>14% / 19%</b></span>
+            <span>🔵 Редкий: <b>7% / 15%</b></span>
+            <span>🟣 Эпический: <b>3.2% / 8.5%</b></span>
+            <span>🟡 Легендарный: <b>0.8% / 2.5%</b></span>
           </div>
         </div>
       ` : ''}
@@ -960,11 +1005,11 @@ export function renderPetTab($main, deps) {
         if ((pw.freeChests || 0) <= 0) return;
         pw.freeChests -= 1;
       } else if (mode === 'normal') {
-        if ((pw.coins || 0) < 65) { sfx.wrong(); toast('Нужно 65 ⭐ — сыграй пару мини-игр! 🎮'); return; }
-        pw.coins -= 65;
+        if ((pw.coins || 0) < 450) { sfx.wrong(); toast('Нужно 450 ⭐ — позанимайся в играх! 🎮'); return; }
+        pw.coins -= 450;
       } else if (mode === 'golden') {
-        if ((pw.coins || 0) < 145) { sfx.wrong(); toast('Нужно 145 ⭐ для Золотого сундука! 🎮'); return; }
-        pw.coins -= 145;
+        if ((pw.coins || 0) < 950) { sfx.wrong(); toast('Нужно 950 ⭐ для Золотого сундука! 🎮'); return; }
+        pw.coins -= 950;
       }
 
       const loot = rollChestLoot(pw, mode === 'golden' ? 'golden' : 'normal');
