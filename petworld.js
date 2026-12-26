@@ -517,8 +517,18 @@ export function setPetSubTab(tab) {
   activeSubTab = tab;
 }
 
+export function clearPetTimers() {
+  if (animResetTimer) {
+    clearTimeout(animResetTimer);
+    animResetTimer = null;
+  }
+  activeAnim = 'idle';
+  tempSceneOverride = null;
+  floatingFx = [];
+}
+
 export function renderPetTab($main, deps) {
-  const { state, saveState, toast, updateHUD, $modal, onGoGames, grammarStatus } = deps;
+  const { state, saveState, toast, updateHUD, $modal, onGoGames, grammarStatus, isPetTabActive } = deps;
   const pw = tickPetStats(state);
   const newlyUnlocked = syncMilestoneUnlocks(state);
   if (newlyUnlocked.length) {
@@ -552,9 +562,11 @@ export function renderPetTab($main, deps) {
     tempSceneOverride = sceneOverride;
     renderPetTab($main, deps);
     animResetTimer = setTimeout(() => {
+      animResetTimer = null;
       activeAnim = 'idle';
       tempSceneOverride = null;
       floatingFx = [];
+      if (typeof isPetTabActive === 'function' && !isPetTabActive()) return;
       renderPetTab($main, deps);
     }, 1900);
   }

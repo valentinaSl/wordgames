@@ -7,7 +7,7 @@ import {
   ensurePetWorld, awardPetCoins
 } from './store.js';
 import { loadVideosCatalog, renderVideosTab, closeVideoPlayer } from './videos.js?v=22';
-import { renderPetTab, setPetSubTab, syncMilestoneUnlocks } from './petworld.js?v=23';
+import { renderPetTab, setPetSubTab, syncMilestoneUnlocks, clearPetTimers } from './petworld.js?v=25';
 import { getMasteryLevel, isWordDue, selectPracticeWords, formatNextReview } from './srs.js';
 import { renderWordCardVisual } from './art.js';
 import { sfx, speakWord, speakSentence, preloadWordsAudio, setMuted, isMuted } from './audio.js';
@@ -943,7 +943,6 @@ function bindWishboxEvents() {
 function renderGamesTab() {
   const dueCount = allWords.filter((w) => isWordDue(state.wordProgress[w.id])).length;
   const learnedCount = allWords.filter((w) => getMasteryLevel(state.wordProgress[w.id]).key === 'good').length;
-  preloadWordsAudio(filtered);
   const favIds = Array.isArray(state.favoriteGames) ? state.favoriteGames : [];
   const favSet = new Set(favIds);
 
@@ -1477,6 +1476,7 @@ function getVideosDeps() {
 
 function switchTab(tab) {
   closeVideoPlayer();
+  clearPetTimers();
   currentTab = tab;
   document.querySelectorAll('.nav-item').forEach((el) => {
     el.classList.toggle('active', el.dataset.tab === tab);
@@ -1494,6 +1494,7 @@ function render() {
       updateHUD,
       $modal,
       grammarStatus,
+      isPetTabActive: () => currentTab === 'pet',
       onGoGames: () => switchTab('games')
     });
   } else if (currentTab === 'words') renderWordsTab();

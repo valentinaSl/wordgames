@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wordgames-v24';
+const CACHE_NAME = 'wordgames-v25';
 const ASSETS = [
   './',
   './index.html',
