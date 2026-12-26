@@ -157,6 +157,7 @@ export const TOYS_CATALOG = [
   { id: 'frisbee', name: 'Яркий фрисби', icon: '🥏', price: 650, bonusHappy: 34, desc: 'Летает через весь солнечный парк' },
   { id: 'bear', name: 'Плюшевый мишка', icon: '🧸', price: 820, bonusHappy: 37, desc: 'Обнимашки после английского' },
   { id: 'butterfly', name: 'Бабочка на палочке', icon: '🦋', price: 980, bonusHappy: 40, desc: 'Порхает и дразнит лапки' },
+  { id: 'kite', name: 'Воздушный змей', icon: '🪁', price: 1100, bonusHappy: 42, desc: 'Взлетает с ветерком в погоне за хвостиком' },
   { id: 'puzzleball', name: 'Радужный мяч-пазл', icon: '🔮', price: 1250, bonusHappy: 45, desc: 'Спрятанные вкусняшки внутри!' }
 ];
 
