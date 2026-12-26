@@ -227,11 +227,12 @@ function getNextMilestonePet(pw) {
   ) || null;
 }
 
-function getPetMood(stats) {
+function getPetMood(stats, grammarSad = false) {
+  if (grammarSad) return { emoji: '😢', label: 'Грустит · ждёт грамматику', sad: true };
   const minStat = Math.min(stats.hunger, stats.thirst, stats.happy, stats.clean);
-  if (minStat < 38) return { emoji: '🥺', label: 'Ждёт заботы' };
-  if (stats.happy >= 85 && stats.hunger >= 70) return { emoji: '🥰', label: 'Счастлив!' };
-  return { emoji: '😊', label: 'В хорошем настроении' };
+  if (minStat < 38) return { emoji: '🥺', label: 'Ждёт заботы', sad: false };
+  if (stats.happy >= 85 && stats.hunger >= 70) return { emoji: '🥰', label: 'Счастлив!', sad: false };
+  return { emoji: '😊', label: 'В хорошем настроении', sad: false };
 }
 
 function xpNeededForLevel(level) {
@@ -516,7 +517,7 @@ export function setPetSubTab(tab) {
 }
 
 export function renderPetTab($main, deps) {
-  const { state, saveState, toast, updateHUD, $modal, onGoGames } = deps;
+  const { state, saveState, toast, updateHUD, $modal, onGoGames, grammarStatus } = deps;
   const pw = tickPetStats(state);
   const newlyUnlocked = syncMilestoneUnlocks(state);
   if (newlyUnlocked.length) {
@@ -524,6 +525,7 @@ export function renderPetTab($main, deps) {
     toast(`🎉 Новый питомец открыт за баллы: ${newlyUnlocked[0].name}!`);
   }
 
+  const grammarSad = Boolean(grammarStatus?.isSad);
   const pet = getPetMeta(pw.activePetId);
   const petDisplayName = pw.petNames?.[pet.id] || pet.name;
   const equippedOutfitId = pw.equippedOutfits?.[pet.id] || 'none';
@@ -531,11 +533,15 @@ export function renderPetTab($main, deps) {
   const spriteSrc = getPetSpriteSrc(pet.id, equippedOutfitId);
   const activeToyMeta = TOYS_CATALOG.find((t) => t.id === pw.activeToy) || TOYS_CATALOG[0];
   const st = pw.stats;
-  const mood = getPetMood(st);
+  const displayHappy = grammarSad ? Math.min(st.happy, 22) : st.happy;
+  const mood = getPetMood(st, grammarSad);
   const displayRoom = tempSceneOverride || pw.room || 'bedroom';
   const xpNeed = xpNeededForLevel(st.level || 1);
   const xpPct = Math.min(100, Math.round(((st.xp || 0) / xpNeed) * 100));
   const nextMilestone = getNextMilestonePet(pw);
+  const sadDefaultSpeech = grammarStatus?.message || 'Я грущу... Сделай хоть 1 кирпичик грамматики в Notion, и я снова улыбнусь!';
+  const shownSpeech = activeSpeech || (grammarSad ? sadDefaultSpeech : '');
+  const spriteAnimClass = grammarSad && activeAnim === 'idle' ? 'pet-anim-sad' : `pet-anim-${activeAnim}`;
 
   function triggerAnim(anim, speech, fxList = [], sceneOverride = null) {
     if (animResetTimer) clearTimeout(animResetTimer);
@@ -554,7 +560,7 @@ export function renderPetTab($main, deps) {
 
   $main.innerHTML = `
     <!-- Pet Room Stage Card -->
-    <div class="pet-stage-card">
+    <div class="pet-stage-card ${grammarSad ? 'pet-stage-sad' : ''}">
       <div class="pet-stage-bg">${renderRoomSVG(displayRoom)}</div>
 
       <div class="pet-stage-top">
@@ -569,10 +575,11 @@ export function renderPetTab($main, deps) {
         </div>
       </div>
 
-      ${activeSpeech ? `<div class="pet-speech-bubble">${escHtml(activeSpeech)}</div>` : ''}
+      ${grammarSad ? `<div class="pet-sad-cloud" aria-hidden="true">🌧️</div>` : ''}
+      ${shownSpeech ? `<div class="pet-speech-bubble ${grammarSad ? 'sad' : ''}">${escHtml(shownSpeech)}</div>` : ''}
 
       <div class="pet-stage-center">
-        <button id="pet-tap-target" class="pet-sprite-btn pet-anim-${activeAnim}" title="Нажми, чтобы погладить!">
+        <button id="pet-tap-target" class="pet-sprite-btn ${spriteAnimClass}" title="Нажми, чтобы погладить!">
           <div class="pet-ground-shadow"></div>
           <img class="pet-sprite-img" src="${spriteSrc}" alt="${escHtml(petDisplayName)}" draggable="false" />
           ${pet.id !== 'chihuahua' && equippedOutfit.id !== 'none'
@@ -588,17 +595,26 @@ export function renderPetTab($main, deps) {
       </div>
 
       <div class="pet-stage-bottom">
-        <span class="pet-mood-pill">${mood.emoji} ${mood.label}</span>
+        <span class="pet-mood-pill ${mood.sad ? 'sad' : ''}">${mood.emoji} ${mood.label}</span>
         <span class="pet-coins-inline">⭐ ${pw.coins || 0}</span>
       </div>
     </div>
+
+    ${grammarSad ? `
+      <div class="pet-grammar-banner">
+        <div class="pet-grammar-banner-title">🧱 Питомцы грустят без грамматики в Notion</div>
+        <div class="pet-grammar-banner-desc">
+          За день ещё не отмечен ни один кирпичик в плане по грамматике. Даже вкусняшки и поглаживания не поднимут настроение, пока не сделаешь хотя бы 1 задание!
+        </div>
+      </div>
+    ` : ''}
 
     <!-- 4 Care Status Bars -->
     <div class="pet-bars-grid">
       ${[
         { key: 'hunger', icon: '🥣', label: 'Сытость', val: st.hunger, col: '#F3904B' },
         { key: 'thirst', icon: '💧', label: 'Вода', val: st.thirst, col: '#4FA8E8' },
-        { key: 'happy', icon: '💛', label: 'Радость', val: st.happy, col: '#E85D88' },
+        { key: 'happy', icon: grammarSad ? '😢' : '💛', label: 'Радость', val: displayHappy, col: grammarSad ? '#8A9BB8' : '#E85D88' },
         { key: 'clean', icon: '✨', label: 'Чистота', val: st.clean, col: '#4EB892' }
       ].map((b) => `
         <div class="pet-bar-card">
@@ -808,6 +824,20 @@ export function renderPetTab($main, deps) {
 
   // Tap pet to pet/cuddle for free!
   $main.querySelector('#pet-tap-target')?.addEventListener('click', () => {
+    if (grammarSad) {
+      sfx.click();
+      st.happy = Math.min(st.happy, 22);
+      pw.updatedAt = Date.now();
+      saveState(state);
+      updateHUD();
+      const sadLines = [
+        'Спасибо, что гладишь... но я всё равно грущу без грамматики в Notion 🥺',
+        'Сделай хоть 1 кирпичик грамматики в Notion — и я сразу развеселюсь! 🧱😢',
+        'Мне грустно, пока в плане с кирпичиками ничего не сделано... 📖💧'
+      ];
+      triggerAnim('sad', sadLines[Math.floor(Math.random() * sadLines.length)], ['😢', '💧', '🧱']);
+      return;
+    }
     sfx.petHappy();
     st.happy = Math.min(100, st.happy + 5);
     const lvlUp = addPetXp(pw, 4);
@@ -884,19 +914,27 @@ export function renderPetTab($main, deps) {
       }
 
       st.lastTick = Date.now();
+      if (grammarSad) {
+        st.happy = Math.min(st.happy, 22);
+      }
       const lvlUp = addPetXp(pw, xpGain);
       pw.updatedAt = Date.now();
       const unlockedNow = syncMilestoneUnlocks(state);
       saveState(state);
       updateHUD();
-      if (lvlUp) {
+      if (grammarSad) {
+        msg = action.id === 'feed'
+          ? 'Вкусно... но я всё равно грущу без грамматики в Notion 😢'
+          : 'Спасибо... но мне грустно, пока не сделан кирпичик в Notion 🧱🥺';
+        fx = ['🥺', '💧', '🧱'];
+      } else if (lvlUp) {
         msg = `🎉 Уровень дружбы Lv.${st.level}! +25 ⭐`;
         sfx.win();
       }
       if (unlockedNow.length) {
         toast(`🐾 Открыт новый питомец: ${unlockedNow[0].name}!`);
       }
-      triggerAnim(action.anim, msg, fx, sceneOverride);
+      triggerAnim(grammarSad ? 'sad' : action.anim, msg, fx, sceneOverride);
     });
   });
 

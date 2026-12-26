@@ -6,14 +6,15 @@ import {
   todayKey, dateOffsetKey, getStreakStatus, hasWeeklyFreezeAvailable, toggleFavoriteGame,
   ensurePetWorld, awardPetCoins
 } from './store.js';
-import { loadVideosCatalog, renderVideosTab, closeVideoPlayer } from './videos.js?v=19';
-import { renderPetTab, setPetSubTab, syncMilestoneUnlocks } from './petworld.js';
+import { loadVideosCatalog, renderVideosTab, closeVideoPlayer } from './videos.js?v=22';
+import { renderPetTab, setPetSubTab, syncMilestoneUnlocks } from './petworld.js?v=22';
 import { getMasteryLevel, isWordDue, selectPracticeWords, formatNextReview } from './srs.js';
 import { renderWordCardVisual } from './art.js';
 import { sfx, speakWord, speakSentence, preloadWordsAudio, setMuted, isMuted } from './audio.js';
 import {
   initCloudAuth, getCloudUser, pullCloudState, pushCloudState, mergeStates,
-  sendMagicLink, signInWithEmailPassword, signUpWithEmailPassword, signOutCloud
+  sendMagicLink, signInWithEmailPassword, signUpWithEmailPassword, signOutCloud,
+  fetchGrammarMood
 } from './cloud.js';
 
 import { runFilword, runCipher, runPixelArt, runCrossword } from './puzzles.js';
@@ -55,6 +56,7 @@ let addWordDraft = null;
 let addWordLoading = false;
 let addWordError = '';
 let activeGameCleanups = [];
+let grammarStatus = null;
 
 function escHtml(str) {
   return String(str ?? '')
@@ -1472,6 +1474,7 @@ function render() {
       toast,
       updateHUD,
       $modal,
+      grammarStatus,
       onGoGames: () => switchTab('games')
     });
   } else if (currentTab === 'words') renderWordsTab();
@@ -1484,8 +1487,42 @@ async function init() {
   applyTheme();
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    let swReloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (swReloading) return;
+      swReloading = true;
+      window.location.reload();
+    });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        reg.update().catch(() => {});
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            reg.update().catch(() => {});
+            refreshGrammarStatus();
+          }
+        });
+      })
+      .catch(() => {});
+  } else {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') refreshGrammarStatus();
+    });
   }
+
+  async function refreshGrammarStatus() {
+    const next = await fetchGrammarMood();
+    if (!next) return;
+    const changed =
+      !grammarStatus ||
+      grammarStatus.isSad !== next.isSad ||
+      grammarStatus.message !== next.message ||
+      grammarStatus.updatedAt !== next.updatedAt;
+    grammarStatus = next;
+    if (changed && currentTab === 'pet') render();
+  }
+
+  refreshGrammarStatus();
 
   try {
     const res = await fetch('./words.json', { cache: 'no-store' });

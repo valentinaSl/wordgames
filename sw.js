@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wordgames-v21';
+const CACHE_NAME = 'wordgames-v22';
 const ASSETS = [
   './',
   './index.html',
@@ -57,6 +57,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(event.request, { cache: 'no-cache' }).catch(() => caches.match(event.request))
   );
 });

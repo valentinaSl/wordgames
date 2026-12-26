@@ -18,6 +18,32 @@ export function getLastSyncAt() {
   return lastSyncAt;
 }
 
+export async function fetchGrammarMood() {
+  try {
+    const url = `${SUPABASE_URL}/rest/v1/wordgames_grammar_status?id=eq.nika&select=is_sad,missed_date,last_completed_date,message,updated_at`;
+    const res = await fetch(url, {
+      cache: 'no-store',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`
+      }
+    });
+    if (!res.ok) return null;
+    const rows = await res.json();
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!row) return null;
+    return {
+      isSad: Boolean(row.is_sad),
+      missedDate: row.missed_date || null,
+      lastCompletedDate: row.last_completed_date || null,
+      message: row.message || '',
+      updatedAt: row.updated_at || null
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
 async function ensureClient() {
   if (sb) return sb;
   try {
