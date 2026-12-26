@@ -236,7 +236,8 @@ function getPetMood(stats, grammarSad = false) {
 }
 
 function xpNeededForLevel(level) {
-  return 60 + (level - 1) * 45;
+  const lv = Math.max(1, Number(level) || 1);
+  return Math.round((120 * Math.pow(1.42, lv - 1)) / 10) * 10;
 }
 
 function addPetXp(pw, amount) {
@@ -840,7 +841,16 @@ export function renderPetTab($main, deps) {
     }
     sfx.petHappy();
     st.happy = Math.min(100, st.happy + 5);
-    const lvlUp = addPetXp(pw, 4);
+    const todayStr = new Date().toISOString().slice(0, 10);
+    if (st.petTapXpDate !== todayStr) {
+      st.petTapXpDate = todayStr;
+      st.petTapXpCount = 0;
+    }
+    let lvlUp = false;
+    if ((st.petTapXpCount || 0) < 5) {
+      st.petTapXpCount = (st.petTapXpCount || 0) + 1;
+      lvlUp = addPetXp(pw, 4);
+    }
     pw.updatedAt = Date.now();
     saveState(state);
     updateHUD();

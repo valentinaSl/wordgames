@@ -7,7 +7,7 @@ import {
   ensurePetWorld, awardPetCoins
 } from './store.js';
 import { loadVideosCatalog, renderVideosTab, closeVideoPlayer } from './videos.js?v=22';
-import { renderPetTab, setPetSubTab, syncMilestoneUnlocks } from './petworld.js?v=22';
+import { renderPetTab, setPetSubTab, syncMilestoneUnlocks } from './petworld.js?v=23';
 import { getMasteryLevel, isWordDue, selectPracticeWords, formatNextReview } from './srs.js';
 import { renderWordCardVisual } from './art.js';
 import { sfx, speakWord, speakSentence, preloadWordsAudio, setMuted, isMuted } from './audio.js';
