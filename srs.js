@@ -85,36 +85,65 @@ export function isWordDue(progress, now = Date.now()) {
   return (progress.due || 0) <= now;
 }
 
-export function selectPracticeWords(allWords, progressMap, count = 6, filterFn = null, now = Date.now()) {
+export function selectPracticeWords(
+  allWords,
+  progressMap,
+  count = 6,
+  filterFn = null,
+  now = Date.now(),
+  recentIds = null
+) {
   const pool = filterFn ? allWords.filter(filterFn) : [...allWords];
   if (pool.length === 0) return [];
 
+  const recentSet = recentIds instanceof Set ? recentIds : new Set(recentIds || []);
+  const dNow = new Date(now);
+  const todayStart = new Date(dNow.getFullYear(), dNow.getMonth(), dNow.getDate()).getTime();
+  const COOLDOWN_MS = 20 * 60 * 1000; // 20 min cooldown so a word never spams back-to-back
+
   const scored = pool.map((w) => {
     const p = progressMap[w.id];
+    const lastSeen = p?.lastSeen || 0;
+    const seenInRecentRounds = recentSet.has(w.id);
+    const seenVeryRecently = lastSeen > 0 && (now - lastSeen) < COOLDOWN_MS;
+    const seenToday = lastSeen >= todayStart;
+    const isFreshDueMistake = Boolean(p && p.reps === 0 && (p.due || 0) <= now && !seenInRecentRounds);
+
     let priority = 0;
-    if (!p || !p.lastSeen) {
-      // Tier 2: Unseen / new words (custom words & newer weeks slightly boosted)
-      const weekBoost = typeof w.week === 'number' ? w.week * 2 : 12;
-      priority = 95 + weekBoost + Math.random() * 10;
+
+    if (seenInRecentRounds || (seenVeryRecently && !isFreshDueMistake)) {
+      // Bottom tier: just shown in recent rounds or <20 min ago — never repeat until other words rotate in
+      const ageMinutes = lastSeen ? Math.min(20, (now - lastSeen) / 60000) : 0;
+      priority = -120 + ageMinutes + Math.random() * 15;
+    } else if (!p || !lastSeen) {
+      // Tier 1: Brand-new / never-seen words ALWAYS get top rotation (custom words slightly boosted)
+      const customBoost = w.custom ? 10 : 0;
+      priority = 155 + customBoost + Math.random() * 25;
     } else if ((p.due || 0) <= now) {
-      // Tier 1: Due / overdue words ALWAYS highest priority (especially ones with mistakes)
-      const mistakeBoost = Math.min(40, (p.wrong || 0) * 8);
-      priority = 140 + mistakeBoost + (2.5 - (p.ease || 2.5)) * 25 + Math.random() * 10;
-    } else if (p.reps >= 3 && p.interval >= 7) {
-      // Tier 4: Mastered words not yet due — RARE! Lowest priority, proportional to how soon they're due
-      const daysLeft = Math.max(1, ((p.due || now) - now) / DAY_MS);
-      priority = Math.max(1, 10 - Math.min(9, daysLeft * 0.4)) + Math.random() * 4;
+      // Tier 1b: Due / overdue words (capped mistake bonus + wide randomness so old mistakes don't monopolize)
+      const mistakeBoost = Math.min(14, (p.wrong || 0) * 3);
+      priority = 142 + mistakeBoost + Math.random() * 26;
+    } else if (!seenToday) {
+      // Tier 2: Not yet seen today — rotate through all remaining words before repeating anything today
+      const isMastered = p.reps >= 3 && p.interval >= 7;
+      if (isMastered) {
+        priority = 62 + Math.random() * 32;
+      } else {
+        const weakness = Math.min(12, (p.wrong || 0) * 2 + Math.max(0, 2.5 - (p.ease || 2.5)) * 6);
+        priority = 92 + weakness + Math.random() * 34;
+      }
     } else {
-      // Tier 3: Still learning (not due today, but can fill extra practice rounds before mastered words)
-      const weakness = (p.wrong || 0) * 5 + (2.5 - (p.ease || 2.5)) * 15;
-      priority = 38 + weakness + Math.random() * 12;
+      // Tier 3: Already practiced earlier today (>20 min ago) — oldest seen first + random mix
+      const hoursAgo = Math.min(12, (now - lastSeen) / (60 * 60 * 1000));
+      priority = 18 + hoursAgo * 2 + Math.random() * 24;
     }
+
     return { word: w, priority };
   });
 
   scored.sort((a, b) => b.priority - a.priority);
   const chosen = scored.slice(0, Math.min(count, scored.length)).map((x) => x.word);
-  // Light shuffle so order isn't predictable
+  // Fisher-Yates shuffle so order is never predictable
   for (let i = chosen.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [chosen[i], chosen[j]] = [chosen[j], chosen[i]];

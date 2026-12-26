@@ -57,6 +57,7 @@ let addWordLoading = false;
 let addWordError = '';
 let activeGameCleanups = [];
 let grammarStatus = null;
+let recentShownWordIds = [];
 
 function escHtml(str) {
   return String(str ?? '')
@@ -1262,7 +1263,25 @@ function launchGame(gameId, { isDailyChallenge = false } = {}) {
   cleanupActiveGame();
   sfx.click();
 
-  const practiceWords = selectPracticeWords(allWords, state.wordProgress, 12);
+  const practiceWords = selectPracticeWords(
+    allWords,
+    state.wordProgress,
+    12,
+    null,
+    Date.now(),
+    new Set(recentShownWordIds)
+  );
+  // Remember shown words so consecutive rounds rotate through the whole deck without repeating
+  const maxRecent = Math.max(0, Math.min(allWords.length - 12, Math.floor(allWords.length * 0.72)));
+  if (maxRecent > 0) {
+    for (const w of practiceWords) {
+      recentShownWordIds = recentShownWordIds.filter((id) => id !== w.id);
+      recentShownWordIds.push(w.id);
+    }
+    if (recentShownWordIds.length > maxRecent) {
+      recentShownWordIds = recentShownWordIds.slice(-maxRecent);
+    }
+  }
   preloadWordsAudio(practiceWords);
   let liveScore = 0;
 
